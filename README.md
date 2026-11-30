@@ -1,6 +1,6 @@
 # VAI-TWIN
 
-An interactive 3D operations digital twin of a simulated container terminal (Mutiara Container Terminal): 3 berths, 12 quay cranes, 28 yard blocks, a terminal truck fleet and an in-gate. All data is simulated.
+An interactive 3D operations digital twin of a simulated container terminal (Penang Port Terminal): 3 berths, 12 quay cranes, 28 yard blocks, a terminal truck fleet and an in-gate. All data is simulated.
 
 ## Features
 
