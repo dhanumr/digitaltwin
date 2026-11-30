@@ -1,0 +1,1366 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Mutiara Terminal Twin</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: control-room shell. KPI rail left, live 3D terminal centre, planning tabs right; stacks on phones. */
+:root{
+  --bg:#0c1519; --panel:#111d22; --panel-2:#16252b; --line:#213840; --fg:#dbe7e5; --muted:#8aa3a2;
+  --accent:#f0a93c;          /* sodium-lamp amber */
+  --sea:#57b6c9;             /* harbour cyan, CCTV */
+  --ok:#5cc98a; --warn:#f2c14e; --crit:#ef6161;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:13px;overflow:hidden}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#app{display:grid;height:100%;grid-template-columns:292px minmax(0,1fr) 372px;grid-template-rows:auto minmax(0,1fr);
+  grid-template-areas:"top top top" "left stage right";gap:10px;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{grid-area:top;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
+.brand svg{flex:none}
+.brand b{font-family:var(--display);font-size:22px;font-weight:700;letter-spacing:.02em;display:block;line-height:1}
+.brand span{color:var(--muted);font-size:12px}
+.sim-tag{font-family:var(--mono);font-size:11px;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:3px;padding:1px 6px;margin-left:6px}
+.clock{font-family:var(--mono);font-size:15px;font-variant-numeric:tabular-nums;padding:6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.clock small{color:var(--muted);font-size:11px;margin-left:6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
+.seg button{background:none;border:0;padding:6px 10px;font-family:var(--mono);font-size:12px;color:var(--muted);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#1b1205;font-weight:600}
+.alert-btn{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.alert-btn .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.alert-btn.has-warn .dot{background:var(--warn)} .alert-btn.has-crit .dot{background:var(--crit);box-shadow:0 0 0 3px color-mix(in srgb,var(--crit) 30%,transparent)}
+
+aside{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+aside.left{grid-area:left}
+aside.right{grid-area:right;background:var(--panel);border:1px solid var(--line);border-radius:8px;gap:0}
+section.blk{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+h2{font-family:var(--display);font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:0 0 10px}
+.kpis{display:grid;grid-template-columns:1fr;gap:8px}
+.kpi{display:grid;grid-template-columns:1fr 104px;grid-template-rows:auto auto;column-gap:8px;align-items:end;padding:8px 10px;background:var(--panel-2);border-radius:6px;position:relative}
+.kpi::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--ok)}
+.kpi.warn::before{background:var(--warn)} .kpi.crit::before{background:var(--crit)}
+.kpi .lab{grid-column:1/-1;font-size:11px;color:var(--muted);display:flex;justify-content:space-between}
+.kpi .val{font-family:var(--display);font-size:28px;font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}
+.kpi .val small{font-size:14px;color:var(--muted);font-weight:500;margin-left:3px}
+.kpi canvas{width:104px;height:30px;display:block}
+.views{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.btn{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:6px 8px;font-size:12px;text-align:center}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:#1b1205;border-color:var(--accent);font-weight:600}
+.btn.danger:hover{border-color:var(--crit);color:var(--crit)}
+.layers{display:grid;gap:6px}
+.layers label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.layers input{accent-color:var(--accent);width:15px;height:15px}
+.cranes{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.chip{font-family:var(--mono);font-size:10px;padding:5px 0;text-align:center;border-radius:4px;border:1px solid var(--line);background:var(--panel-2)}
+.chip[data-s="work"]{border-color:var(--ok);color:var(--ok)}
+.chip[data-s="travel"]{border-color:var(--sea);color:var(--sea)}
+.chip[data-s="fault"]{background:var(--crit);border-color:var(--crit);color:#200}
+.chip[data-s="idle"]{color:var(--muted)}
+.chip.starve{border-style:dashed;border-color:var(--warn);color:var(--warn)}
+.fleet{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:8px;font-variant-numeric:tabular-nums}
+
+main.stage{grid-area:stage;position:relative;min-height:0;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:#0a1218}
+main.stage canvas#c{display:block;width:100%;height:100%;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;white-space:nowrap;font-family:var(--mono);font-size:10px;padding:1px 5px;border-radius:3px;background:rgba(9,17,21,.72);color:var(--fg);border:1px solid rgba(255,255,255,.08);will-change:transform}
+.lbl.v{font-family:var(--body);font-size:11px;font-weight:600;border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.lbl.v em{font-style:normal;font-weight:400;color:var(--muted);margin-left:5px;font-family:var(--mono);font-size:10px}
+.lbl.b{color:var(--muted)}
+.lbl.f{background:var(--crit);color:#200;border-color:var(--crit)}
+.hud{position:absolute;left:10px;bottom:10px;right:10px;display:flex;gap:8px;align-items:flex-end;justify-content:space-between;pointer-events:none;flex-wrap:wrap}
+.hud>*{pointer-events:auto}
+.legend{display:flex;gap:12px;flex-wrap:wrap;background:rgba(9,17,21,.78);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:11px;color:var(--muted)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.coverage-pill{background:rgba(9,17,21,.78);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:11px;font-family:var(--mono)}
+.mode-banner{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--sea);color:#04181d;padding:6px 12px;border-radius:6px;font-weight:600;font-size:12px;display:flex;gap:10px;align-items:center}
+.mode-banner button{background:#04181d;color:var(--sea);border:0;border-radius:4px;padding:3px 8px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--mono);color:var(--muted);background:#0a1218}
+
+.tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:10px 4px;color:var(--muted);font-family:var(--display);font-size:14px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.tabs .count{display:inline-block;min-width:16px;padding:0 4px;margin-left:4px;border-radius:8px;background:var(--crit);color:#200;font-family:var(--mono);font-size:10px;line-height:16px}
+.pane{padding:12px;display:flex;flex-direction:column;gap:12px}
+.muted{color:var(--muted)}
+.note{font-size:11.5px;color:var(--muted);line-height:1.45;margin:0}
+
+/* Gantt */
+.gantt{position:relative;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:22px 0 6px;overflow:hidden}
+.g-axis{position:absolute;top:0;left:34px;right:0;height:20px}
+.g-axis span{position:absolute;top:4px;transform:translateX(-50%);font-family:var(--mono);font-size:9.5px;color:var(--muted)}
+.g-row{position:relative;height:30px;margin-left:34px;border-top:1px dashed rgba(255,255,255,.05)}
+.g-row b{position:absolute;left:-30px;top:8px;font-family:var(--mono);font-size:10.5px;color:var(--muted);font-weight:500}
+.g-bar{position:absolute;top:4px;height:22px;border-radius:4px;font-size:10px;line-height:22px;padding:0 5px;overflow:hidden;white-space:nowrap;cursor:pointer;border:1px solid transparent}
+.g-bar.done{background:#2a3a40;color:var(--muted)}
+.g-bar.live{background:var(--accent);color:#1b1205;font-weight:600}
+.g-bar.plan{background:transparent;border-color:var(--sea);color:var(--sea)}
+.g-bar.late{border-color:var(--warn);color:var(--warn);background:repeating-linear-gradient(135deg,transparent 0 5px,rgba(242,193,78,.12) 5px 10px)}
+.g-wait{position:absolute;top:13px;height:4px;background:var(--warn);opacity:.55;border-radius:2px}
+.g-now{position:absolute;top:0;bottom:0;width:2px;background:var(--crit);z-index:1}
+.g-grid{position:absolute;top:20px;bottom:0;width:1px;background:rgba(255,255,255,.05)}
+table.list{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+table.list th{text-align:left;font-weight:500;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;padding:4px 4px;border-bottom:1px solid var(--line)}
+table.list td{padding:5px 4px;border-bottom:1px solid rgba(255,255,255,.04)}
+table.list tr[data-v]{cursor:pointer} table.list tr[data-v]:hover td{background:var(--panel-2)}
+.pill{display:inline-block;font-size:10px;padding:1px 6px;border-radius:9px;border:1px solid var(--line);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:currentColor}.pill.warn{color:var(--warn);border-color:currentColor}.pill.crit{color:var(--crit);border-color:currentColor}.pill.info{color:var(--sea);border-color:currentColor}.pill.acc{color:var(--accent);border-color:currentColor}
+
+/* Alerts */
+.alerts{display:flex;flex-direction:column;gap:6px}
+.al{display:grid;grid-template-columns:4px 1fr auto;gap:10px;padding:8px 10px 8px 0;background:var(--panel-2);border-radius:6px;cursor:pointer;border:1px solid transparent}
+.al:hover{border-color:var(--line)}
+.al .sev{border-radius:0 3px 3px 0;background:var(--warn)} .al.crit .sev{background:var(--crit)} .al.cleared{opacity:.55;cursor:default} .al.cleared .sev{background:var(--muted)}
+.al b{display:block;font-weight:600;font-size:12.5px}
+.al p{margin:2px 0 0;color:var(--muted);font-size:11.5px;line-height:1.4}
+.al time{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.empty{padding:16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:6px}
+
+/* What-if */
+.ctl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+.ctl label{font-size:12px}
+.ctl output{font-family:var(--mono);font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
+.ctl input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+.ctl .hint{grid-column:1/-1;font-size:11px;color:var(--muted);margin-top:-2px}
+.btnrow{display:flex;gap:6px;flex-wrap:wrap}
+.btnrow .btn{flex:1 1 auto}
+table.fc td:nth-child(n+2),table.fc th:nth-child(n+2){text-align:right;font-family:var(--mono)}
+.better{color:var(--ok)} .worse{color:var(--crit)}
+
+/* Inspector */
+.insp h3{font-family:var(--display);font-size:24px;font-weight:600;margin:0;line-height:1.1}
+.insp .sub{color:var(--muted);font-size:12px;margin-top:2px}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:12px}
+dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--panel-2);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:5px 6px}
+
+@media (max-width:1100px){ #app{grid-template-columns:260px minmax(0,1fr) 330px} }
+@media (max-width:920px){
+  body{overflow:auto}
+  #app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 58vh auto auto;grid-template-areas:"top" "stage" "right" "left"}
+  aside{overflow:visible}
+  .kpis{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+  .clock{font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="6" fill="none" stroke="#f0a93c" stroke-width="1.5"/><path d="M9 27V9h3v18M22 27V9h3v18M7 11h22M18 11v7M15.5 18h5v3h-5z" stroke="#f0a93c" stroke-width="1.6" fill="none"/></svg>
+      <div><b>Mutiara Container Terminal<span class="sim-tag">SIMULATED</span></b><span>Operations digital twin · 3 berths · 12 quay cranes · 28 yard blocks</span></div>
+    </div>
+    <div class="clock" id="clock" aria-live="off">—</div>
+    <div class="seg" role="group" aria-label="Simulation speed" id="speed">
+      <button data-s="0" aria-pressed="false" title="Pause">❚❚</button>
+      <button data-s="1" aria-pressed="false">1×</button>
+      <button data-s="10" aria-pressed="true">10×</button>
+      <button data-s="60" aria-pressed="false">60×</button>
+      <button data-s="300" aria-pressed="false">300×</button>
+    </div>
+    <button class="alert-btn" id="alertBtn"><span class="dot"></span><span id="alertTxt">No active alerts</span></button>
+  </header>
+
+  <aside class="left">
+    <section class="blk">
+      <h2>Live KPIs</h2>
+      <div class="kpis" id="kpis"></div>
+    </section>
+    <section class="blk">
+      <h2>Quay cranes</h2>
+      <div class="cranes" id="craneChips"></div>
+      <div class="fleet"><span id="fleetTxt">—</span><span id="gateTxt">—</span></div>
+    </section>
+    <section class="blk">
+      <h2>Views</h2>
+      <div class="views">
+        <button class="btn" data-view="overview">Overview</button>
+        <button class="btn" data-view="quay">Quay</button>
+        <button class="btn" data-view="yard">Yard</button>
+        <button class="btn" data-view="gate">Gate</button>
+        <button class="btn" data-view="anchor">Anchorage</button>
+        <button class="btn" data-view="plan">Plan</button>
+      </div>
+    </section>
+    <section class="blk">
+      <h2>Layers</h2>
+      <div class="layers">
+        <label><input type="checkbox" id="L_containers" checked> Container stacks</label>
+        <label><input type="checkbox" id="L_traffic" checked> Truck traffic</label>
+        <label><input type="checkbox" id="L_heat"> Yard utilisation heatmap</label>
+        <label><input type="checkbox" id="L_cctv"> CCTV coverage</label>
+        <label><input type="checkbox" id="L_blind"> CCTV blind spots</label>
+        <label><input type="checkbox" id="L_labels" checked> Labels</label>
+      </div>
+    </section>
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas id="c" aria-label="3D view of the container terminal"></canvas>
+    <div id="labels"></div>
+    <div class="mode-banner" id="placeBanner" hidden>Click the terminal to place a camera <button id="placeCancel">Cancel</button></div>
+    <div class="hud">
+      <div class="legend">
+        <span><i style="background:#5cc98a"></i>Working</span>
+        <span><i style="background:#57b6c9"></i>Travelling</span>
+        <span><i style="background:#8aa3a2"></i>Idle</span>
+        <span><i style="background:#ef6161"></i>Fault</span>
+        <span><i style="background:#f0a93c"></i>Terminal truck</span>
+        <span><i style="background:#dfe6ea"></i>External truck</span>
+      </div>
+      <div class="coverage-pill" id="covPill" hidden>CCTV coverage —</div>
+    </div>
+    <div class="loading" id="loading">Warming up the simulation…</div>
+  </main>
+
+  <aside class="right">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="sched">Berths</button>
+      <button role="tab" aria-selected="false" data-tab="alerts">Alerts<span class="count" id="alertCount" hidden>0</span></button>
+      <button role="tab" aria-selected="false" data-tab="whatif">What-if</button>
+      <button role="tab" aria-selected="false" data-tab="insp">Inspect</button>
+    </div>
+    <div class="pane" id="p_sched">
+      <div>
+        <h2>Berth plan · −8 h to +40 h</h2>
+        <div class="gantt" id="gantt"></div>
+        <p class="note" style="margin-top:6px">Solid amber is working now. Outlined bars are projected from ETA, remaining moves and crane allocation; striped bars wait at anchorage first.</p>
+      </div>
+      <div>
+        <h2>Vessel line-up</h2>
+        <table class="list" id="lineup"></table>
+      </div>
+    </div>
+    <div class="pane" id="p_alerts" hidden>
+      <h2>Active</h2>
+      <div class="alerts" id="alertsActive"></div>
+      <h2>Log</h2>
+      <div class="alerts" id="alertsLog"></div>
+    </div>
+    <div class="pane" id="p_whatif" hidden>
+      <p class="note">Changes apply to the live simulation immediately. Run a forecast to compare the next 24 hours against the default plan.</p>
+      <div class="ctl"><label for="w_trucks">Terminal truck fleet</label><output id="o_trucks"></output><input type="range" id="w_trucks" min="10" max="60" step="1"><span class="hint">Prime movers shuttling between quay cranes and yard</span></div>
+      <div class="ctl"><label for="w_cpv">Max cranes per vessel</label><output id="o_cpv"></output><input type="range" id="w_cpv" min="1" max="6" step="1"></div>
+      <div class="ctl"><label for="w_rate">Crane cycle rate</label><output id="o_rate"></output><input type="range" id="w_rate" min="18" max="40" step="1"><span class="hint">Moves per hour when a truck is waiting</span></div>
+      <div class="ctl"><label for="w_arr">Vessel arrival interval</label><output id="o_arr"></output><input type="range" id="w_arr" min="4" max="20" step="0.5"></div>
+      <div class="ctl"><label for="w_lanes">Gate lanes open</label><output id="o_lanes"></output><input type="range" id="w_lanes" min="2" max="10" step="1"></div>
+      <div class="ctl"><label for="w_gate">External truck demand</label><output id="o_gate"></output><input type="range" id="w_gate" min="0.4" max="2" step="0.05"></div>
+      <div class="btnrow">
+        <button class="btn primary" id="runFc">Run 24 h forecast</button>
+        <button class="btn" id="resetP">Reset to plan</button>
+      </div>
+      <div id="fcOut"></div>
+      <h2 style="margin-top:4px">Disruption scenarios</h2>
+      <div class="btnrow">
+        <button class="btn danger" id="sc_bunch">Vessel bunching</button>
+        <button class="btn danger" id="sc_crane">Two crane breakdowns</button>
+        <button class="btn danger" id="sc_gate">Gate surge 4 h</button>
+      </div>
+      <h2 style="margin-top:4px">CCTV planning</h2>
+      <div class="btnrow" style="align-items:center">
+        <select id="camType" aria-label="Camera type"><option value="BUL">Bullet 60°, 110 m</option><option value="PAN">Panoramic 180°, 70 m</option><option value="FSH">Fisheye 360°, 34 m</option></select>
+        <button class="btn" id="addCam">Place camera</button>
+      </div>
+      <p class="note" id="covNote"></p>
+    </div>
+    <div class="pane insp" id="p_insp" hidden>
+      <div class="empty" id="inspEmpty">Click a vessel, quay crane, yard block or camera in the 3D view to inspect it.</div>
+      <div id="inspBody"></div>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = k => k * k * (3 - 2 * k);
+
+/* ================= Terminal layout (metres; x along quay, z inland, water z<0) ================= */
+const BERTHS = [{ id: 'B1', x: -333, len: 330 }, { id: 'B2', x: 0, len: 330 }, { id: 'B3', x: 333, len: 330 }];
+const QUAY_LANE_Z = 16, MAIN_Z = 62, NORTH_Z = 272, GATE_Z = 318;
+const COL_PITCH = 135, BLK_LEN = 110, BLK_DEP = 20;
+const BAYS = 8, ROWS = 7, TIERS = 5, BLK_CAP = BAYS * ROWS * TIERS;
+const BLOCK_X = Array.from({ length: 7 }, (_, i) => -405 + i * COL_PITCH);
+const BLOCK_Z = [95, 145, 195, 245];
+const CORRIDORS = [-482, ...BLOCK_X.slice(0, 6).map(x => x + COL_PITCH / 2), 482];
+const nearG = x => CORRIDORS.reduce((a, g) => Math.abs(g - x) < Math.abs(a - x) ? g : a, CORRIDORS[0]);
+const GATE_LANE_X = i => 110 + i * 13;
+const POOL_SPOT = i => ({ x: -462 + (i % 15) * 9, z: 288 + Math.floor(i / 15) * 9 });
+const VESSEL_NAMES = ['Meridian Star', 'Selat Pioneer', 'Andaman Crest', 'Kestrel Bay', 'Orient Halcyon', 'Coral Vantage', 'Lumen Trader', 'Pacific Ardent', 'Northern Lyra', 'Sunda Express', 'Teak Horizon', 'Monsoon Spirit', 'Azure Harbinger', 'Celadon Wave', 'Iron Heron', 'Bayan Voyager', 'Jade Corsair', 'Straits Endeavour', 'Silver Kingfisher', 'Gulf Sentinel'];
+const SERVICES = ['AEX2', 'IAX', 'FEX4', 'CIX', 'SEA3', 'ME1', 'AUS2', 'RSX'];
+const DEFAULT_P = { trucks: 34, cranesPerVessel: 4, craneRate: 28, arrivalHrs: 9, gateLanes: 4, gateDemand: 1 };
+const P = { ...DEFAULT_P };
+
+/* ================= Simulation core (pure data, so it can be cloned for forecasts) ================= */
+function rng(S) { let t = (S.seed = (S.seed + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+
+function makeSim(seed, startT) {
+  const S = { t: startT, seed, vid: 0, tid: 0, xid: 0, lastEta: startT - 6 * 3600, berths: BERTHS.map(b => ({ id: b.id, x: b.x, len: b.len, vessel: null })),
+    vessels: [], cranes: [], trucks: [], blocks: [], gate: { queue: [], lanes: new Array(10).fill(-1e9), visits: [], acc: 0, surgeUntil: -1e9 },
+    moveLog: [], turnLog: [], waitLog: [], hist: [], nextSample: startT, nextAlert: startT, alerts: {}, alertLog: [], movesToday: 0, day: Math.floor(startT / 86400), totalMoves: 0 };
+  for (let i = 0; i < 12; i++) S.cranes.push({ id: 'QC' + String(i + 1).padStart(2, '0'), x: -470 + i * 85.5, targetX: -470 + i * 85.5, status: 'idle', vessel: null, busy: false, busyStart: 0, busyUntil: 0, truck: null, moveType: null, starve: 0, faultUntil: 0, moves: 0, faultWhy: '' });
+  BLOCK_Z.forEach((cz, r) => BLOCK_X.forEach((cx, c) => S.blocks.push({ id: 'ABCD'[r] + (c + 1), cx, cz, az: cz - 16, fill: Math.round(BLK_CAP * (0.6 + rng(S) * 0.3)) })));
+  syncFleet(S, P);
+  return S;
+}
+
+function newVessel(S, eta) {
+  const loa = Math.round(205 + rng(S) * 120), beam = Math.round(30 + (loa - 205) / 120 * 18);
+  const moves = Math.round(loa * 4.6 * (0.6 + rng(S) * 0.6));
+  const discharge = Math.round(moves * (0.42 + rng(S) * 0.16));
+  const n = S.vid++;
+  return { id: 'V' + n, name: VESSEL_NAMES[n % VESSEL_NAMES.length], svc: SERVICES[Math.floor(rng(S) * SERVICES.length)], voy: (240 + n) + (rng(S) < 0.5 ? 'E' : 'W'),
+    loa, beam, moves, discharge, load: moves - discharge, disDone: 0, loadDone: 0, disIP: 0, loadIP: 0, fill0: 0.55 + rng(S) * 0.35,
+    eta, state: 'scheduled', arr: null, berth: null, p0: 0, p1: 0, berthedAt: null, dep: null, wait: 0, aslot: 0, nextAssign: 0 };
+}
+function spawnSchedule(S, p) { while (S.lastEta < S.t + 54 * 3600) { S.lastEta += p.arrivalHrs * 3600 * (0.55 + rng(S) * 0.9); S.vessels.push(newVessel(S, S.lastEta)); } }
+function reschedule(S, p) {
+  S.vessels = S.vessels.filter(v => v.state !== 'scheduled');
+  S.lastEta = Math.max(S.t - p.arrivalHrs * 1800, ...S.vessels.map(v => v.eta));
+  spawnSchedule(S, p);
+}
+const vById = (S, id) => S.vessels.find(v => v.id === id);
+const cById = (S, id) => S.cranes.find(c => c.id === id);
+const bById = (S, id) => S.blocks.find(b => b.id === id);
+const berthOf = (S, v) => S.berths.find(b => b.id === v.berth);
+const vDone = v => v.disDone + v.loadDone;
+
+function syncFleet(S, p) {
+  const live = S.trucks.filter(t => !t.retire);
+  if (live.length < p.trucks) {
+    for (let i = live.length; i < p.trucks; i++) {
+      const used = new Set(S.trucks.map(t => t.spot));
+      let spot = 0; while (used.has(spot)) spot++;
+      const sp = POOL_SPOT(spot);
+      S.trucks.push({ id: 'PM' + String(++S.tid).padStart(2, '0'), spot, state: 'idle', crane: null, block: null, loaded: false, path: null, t0: 0, t1: 0, loc: { k: 'p', x: sp.x, z: sp.z }, qArr: 0 });
+    }
+  } else if (live.length > p.trucks) {
+    let n = live.length - p.trucks;
+    for (const t of live.slice().reverse()) { if (n <= 0) break; t.retire = true; n--; }
+  }
+}
+
+/* Road routing: every place exits onto a corridor, corridors join the main quay road or the north road */
+function exitPts(l) {
+  if (l.k === 'q') return [[l.x, QUAY_LANE_Z], [l.x, MAIN_Z]];
+  if (l.k === 'b') { const g = nearG(l.x); return [[l.x, l.z], [g, l.z]]; }
+  const g = nearG(l.x); return [[l.x, l.z], [l.x, NORTH_Z], [g, NORTH_Z]];
+}
+function route(a, b) {
+  const A = exitPts(a), B = exitPts(b).reverse();
+  const ea = A[A.length - 1], eb = B[0];
+  let mid = [];
+  if (Math.abs(ea[0] - eb[0]) > 0.5) {
+    const cm = Math.abs(ea[1] - MAIN_Z) + Math.abs(eb[1] - MAIN_Z), cn = Math.abs(ea[1] - NORTH_Z) + Math.abs(eb[1] - NORTH_Z);
+    const zh = cm <= cn ? MAIN_Z : NORTH_Z; mid = [[ea[0], zh], [eb[0], zh]];
+  }
+  const pts = [...A, ...mid, ...B], out = [];
+  for (const p of pts) { const q = out[out.length - 1]; if (!q || Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) > 0.5) out.push(p); }
+  return out;
+}
+function pathLen(p) { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; }
+function travel(S, tr, to, speed = 7.5) { tr.path = route(tr.loc, to); tr.t0 = S.t; tr.t1 = S.t + pathLen(tr.path) / speed + 4; tr.loc = to; }
+
+function chooseBlock(S, drop, qx) {
+  let best = null, bs = 1e9;
+  for (const b of S.blocks) {
+    if (!drop && b.fill < 3) continue;
+    const u = b.fill / BLK_CAP; if (drop && u > 0.97) continue;
+    const s = (drop ? u : -u) + Math.abs(b.cx - qx) / 1400 + (b.cz - 95) / 2500 + rng(S) * 0.12;
+    if (s < bs) { bs = s; best = b; }
+  }
+  return best || S.blocks[0];
+}
+
+function sendToPool(S, tr) {
+  if (tr.loaded) { const b = chooseBlock(S, true, tr.loc.x); b.fill = Math.min(BLK_CAP, b.fill + 1); tr.loaded = false; }
+  tr.crane = null; const sp = POOL_SPOT(tr.spot); travel(S, tr, { k: 'p', x: sp.x, z: sp.z }); tr.state = 'toPool';
+}
+function sendToYard(S, tr, c) { const b = chooseBlock(S, tr.loaded, c.x); tr.block = b.id; travel(S, tr, { k: 'b', x: b.cx + (rng(S) - 0.5) * 70, z: b.az }); tr.state = 'toYard'; }
+
+function activeCranes(S) { return S.cranes.filter(c => c.vessel && c.status !== 'fault'); }
+
+function assignCranes(S, p, v) {
+  const b = berthOf(S, v);
+  const mine = S.cranes.filter(c => c.vessel === v.id);
+  const remaining = v.moves - vDone(v);
+  const want = Math.min(p.cranesPerVessel, Math.max(1, Math.ceil(remaining / 70)));
+  let changed = false;
+  if (mine.length > want) {
+    for (const c of mine.filter(c => !c.busy).slice(0, mine.length - want)) releaseCrane(S, c);
+    changed = true;
+  } else if (mine.length < want) {
+    const free = S.cranes.filter(c => !c.vessel && c.status !== 'fault' && Math.abs(c.x - b.x) < 520).sort((a, c) => Math.abs(a.x - b.x) - Math.abs(c.x - b.x));
+    for (const c of free.slice(0, want - mine.length)) { c.vessel = v.id; c.status = 'travel'; c.starve = 0; changed = true; }
+  }
+  if (changed) {
+    const crew = S.cranes.filter(c => c.vessel === v.id).sort((a, c) => a.x - c.x);
+    crew.forEach((c, k) => { c.targetX = b.x - v.loa * 0.42 + v.loa * 0.84 * (k + 0.5) / crew.length; });
+  }
+}
+function releaseCrane(S, c) {
+  if (c.busy) cancelMove(S, c);
+  c.vessel = null; c.status = c.status === 'fault' ? 'fault' : 'idle';
+  for (const t of S.trucks) if (t.crane === c.id && (t.state === 'atQuay' || t.state === 'lifting')) sendToPool(S, t);
+  for (const t of S.trucks) if (t.crane === c.id) t.crane = null;
+}
+function cancelMove(S, c) {
+  const v = vById(S, c.vessel);
+  if (v) { if (c.moveType === 'dis') v.disIP--; else v.loadIP--; }
+  const tr = S.trucks.find(t => t.id === c.truck); if (tr && tr.state === 'lifting') tr.state = 'atQuay';
+  c.busy = false; c.truck = null;
+}
+function faultCrane(S, c, why, mins) {
+  if (c.busy) cancelMove(S, c);
+  c.status = 'fault'; c.faultUntil = S.t + (mins || (30 + rng(S) * 70)) * 60; c.faultWhy = why || ['Spreader twistlock sensor', 'Hoist brake overheat', 'Trolley drive trip', 'Gantry anemometer limit'][Math.floor(rng(S) * 4)];
+}
+
+function step(S, p, dt) {
+  S.t += dt; const t = S.t;
+  const day = Math.floor(t / 86400); if (day !== S.day) { S.day = day; S.movesToday = 0; }
+  spawnSchedule(S, p);
+
+  // ---- vessels
+  let aslot = 0;
+  for (const v of S.vessels) {
+    if (v.state === 'scheduled' && t >= v.eta) { v.state = 'anchored'; v.arr = t; }
+    if (v.state === 'anchored') {
+      v.aslot = aslot++;
+      const b = S.berths.find(b => !b.vessel);
+      if (b && aslot === 1) { b.vessel = v.id; v.berth = b.id; v.state = 'berthing'; v.p0 = t; v.p1 = t + 3600; v.wait = t - v.arr; S.waitLog.push({ t, h: v.wait / 3600 }); aslot--; }
+    } else if (v.state === 'berthing' && t >= v.p1) { v.state = 'working'; v.berthedAt = t; v.nextAssign = 0; }
+    else if (v.state === 'working') {
+      if (t >= v.nextAssign) { assignCranes(S, p, v); v.nextAssign = t + 60; }
+      if (v.disDone >= v.discharge && v.loadDone >= v.load) {
+        v.state = 'departing'; v.p0 = t; v.p1 = t + 2700; v.completedAt = t;
+        for (const c of S.cranes) if (c.vessel === v.id) releaseCrane(S, c);
+      }
+    } else if (v.state === 'departing' && t >= v.p1) { v.state = 'gone'; v.dep = t; const b = berthOf(S, v); if (b) b.vessel = null; }
+  }
+  if (S.vessels.length > 40) S.vessels = S.vessels.filter(v => !(v.state === 'gone' && t - v.dep > 30 * 3600));
+
+  // ---- quay cranes
+  for (const c of S.cranes) {
+    if (c.status === 'fault') { if (t >= c.faultUntil) c.status = c.vessel ? 'travel' : 'idle'; else continue; }
+    if (!c.vessel) { c.status = 'idle'; c.starve *= (1 - dt / 1800); continue; }
+    const dx = c.targetX - c.x;
+    if (Math.abs(dx) > 0.5 && !c.busy) { c.x += Math.sign(dx) * Math.min(Math.abs(dx), 0.75 * dt); c.status = 'travel'; continue; }
+    c.status = 'work';
+    const v = vById(S, c.vessel);
+    let starving = false;
+    if (c.busy) {
+      if (t >= c.busyUntil) {
+        const tr = S.trucks.find(x => x.id === c.truck);
+        if (c.moveType === 'dis') { v.disIP--; v.disDone++; if (tr) tr.loaded = true; } else { v.loadIP--; v.loadDone++; if (tr) tr.loaded = false; }
+        c.moves++; S.moveLog.push(t); S.movesToday++; S.totalMoves++;
+        c.busy = false; c.truck = null;
+        if (tr) {
+          const loadLeft = v.load - v.loadDone - v.loadIP;
+          if (tr.loaded || loadLeft > 0) sendToYard(S, tr, c);
+          else if (v.discharge - v.disDone - v.disIP > 0) { tr.state = 'atQuay'; tr.qArr = t; }
+          else sendToPool(S, tr);
+        }
+      }
+    }
+    if (!c.busy) {
+      const disLeft = v.discharge - v.disDone - v.disIP, loadLeft = v.load - v.loadDone - v.loadIP;
+      let tr = null, best = 1e12;
+      for (const x of S.trucks) if (x.state === 'atQuay' && x.crane === c.id && x.qArr < best) { best = x.qArr; tr = x; }
+      if (tr) {
+        if (tr.loaded && loadLeft > 0) { c.moveType = 'load'; v.loadIP++; }
+        else if (!tr.loaded && disLeft > 0) { c.moveType = 'dis'; v.disIP++; }
+        else { tr.loaded || loadLeft > 0 ? sendToYard(S, tr, c) : sendToPool(S, tr); tr = null; }
+        if (tr) { c.busy = true; c.busyStart = t; c.busyUntil = t + (3600 / p.craneRate) * (0.8 + rng(S) * 0.4); c.truck = tr.id; tr.state = 'lifting'; }
+      } else if (disLeft > 0 || loadLeft > 0) starving = true;
+    }
+    c.starve = c.starve * (1 - dt / 1800) + (starving ? dt / 1800 : 0);
+    if (rng(S) < dt * 0.03 / 3600) faultCrane(S, c);
+  }
+
+  // ---- terminal trucks
+  const act = activeCranes(S).filter(c => { const v = vById(S, c.vessel); return v && (v.discharge - v.disDone - v.disIP > 0 || v.load - v.loadDone - v.loadIP > 0); });
+  for (const tr of S.trucks) {
+    switch (tr.state) {
+      case 'idle':
+        if (tr.retire) { tr.gone = true; break; }
+        if (act.length) {
+          let best = null, bn = 1e9;
+          for (const c of act) { const n = S.trucks.reduce((a, x) => a + (x.crane === c.id), 0) + Math.abs(c.x - tr.loc.x) / 4000; if (n < bn) { bn = n; best = c; } }
+          tr.crane = best.id; travel(S, tr, { k: 'q', x: best.targetX }); tr.state = 'toQuay';
+        }
+        break;
+      case 'toPool': if (t >= tr.t1) { tr.state = 'idle'; tr.path = null; } break;
+      case 'toQuay':
+        if (t >= tr.t1) {
+          const c = cById(S, tr.crane);
+          if (c && c.vessel && !tr.retire) { tr.state = 'atQuay'; tr.qArr = t; tr.loc = { k: 'q', x: c.targetX }; tr.path = null; }
+          else sendToPool(S, tr);
+        }
+        break;
+      case 'atQuay': { const c = cById(S, tr.crane); if (!c || !c.vessel || tr.retire) sendToPool(S, tr); break; }
+      case 'toYard':
+        if (t >= tr.t1) { tr.state = 'atYard'; tr.path = null; const b = bById(S, tr.block); const u = b.fill / BLK_CAP; tr.t1 = t + (60 + rng(S) * 60) * (1 + Math.max(0, u - 0.8) * 3); }
+        break;
+      case 'atYard':
+        if (t >= tr.t1) {
+          const b = bById(S, tr.block);
+          if (tr.loaded) { b.fill = Math.min(BLK_CAP, b.fill + 1); tr.loaded = false; }
+          const c = cById(S, tr.crane);
+          if (!c || !c.vessel || tr.retire) { sendToPool(S, tr); break; }
+          // rebalance: leave an over-served crane for the most under-served one
+          let cc = c, lo = null, loN = 1e9; const cnt = id => S.trucks.reduce((a, x) => a + (x.crane === id), 0);
+          for (const a of act) { const n = cnt(a.id); if (n < loN) { loN = n; lo = a; } }
+          if (lo && lo !== c && cnt(c.id) - loN >= 2) { tr.crane = lo.id; cc = lo; }
+          const v = vById(S, cc.vessel);
+          if (v.load - v.loadDone - v.loadIP > 0) {
+            const pb = b.fill > 2 ? b : chooseBlock(S, false, cc.x);
+            pb.fill--; tr.loaded = true;
+          }
+          travel(S, tr, { k: 'q', x: cc.targetX }); tr.state = 'toQuay';
+        }
+        break;
+    }
+  }
+  if (S.trucks.some(x => x.gone)) S.trucks = S.trucks.filter(x => !x.gone);
+
+  // ---- gate and external trucks
+  const G = S.gate, hr = (t / 3600) % 24;
+  const diurnal = 0.35 + 0.85 * Math.exp(-(((hr - 10.5) / 3) ** 2)) + 0.7 * Math.exp(-(((hr - 16) / 2.6) ** 2));
+  const rate = 62 * p.gateDemand * diurnal * (t < G.surgeUntil ? 1.8 : 1);
+  G.acc += rate / 3600 * dt * (0.4 + rng(S) * 1.2);
+  while (G.acc >= 1) { G.acc -= 1; G.queue.push({ id: 'X' + (++S.xid), arr: t }); }
+  for (let i = 0; i < p.gateLanes; i++) {
+    if (G.lanes[i] <= t && G.queue.length) {
+      const x = G.queue.shift();
+      G.lanes[i] = t + 150 + rng(S) * 160;
+      const util = yardUtil(S);
+      const pick = rng(S) < 0.5 + (util - 0.66) * 2.2;
+      const b = chooseBlock(S, !pick, GATE_LANE_X(i));
+      const loc = { k: 'g', x: GATE_LANE_X(i), z: GATE_Z };
+      const tgt = { k: 'b', x: b.cx + (rng(S) - 0.5) * 70, z: b.az };
+      const path = route(loc, tgt);
+      x.lane = i; x.inAt = G.lanes[i]; x.block = b.id; x.pick = pick; x.state = 'in'; x.path = path; x.t0 = G.lanes[i]; x.t1 = G.lanes[i] + pathLen(path) / 6 + 4; x.tgt = tgt;
+      G.visits.push(x);
+    }
+  }
+  for (const x of G.visits) {
+    if (x.state === 'in' && t >= x.t1) {
+      x.state = 'yard'; const b = bById(S, x.block); const u = b.fill / BLK_CAP;
+      x.t1 = t + (900 + rng(S) * 1200) * (1 + Math.max(0, u - 0.75) * 4);
+    } else if (x.state === 'yard' && t >= x.t1) {
+      const b = bById(S, x.block); if (x.pick) b.fill = Math.max(0, b.fill - 1); else b.fill = Math.min(BLK_CAP, b.fill + 1);
+      x.state = 'out'; const back = { k: 'g', x: GATE_LANE_X(x.lane) + 70, z: GATE_Z };
+      x.path = route(x.tgt, back); x.t0 = t; x.t1 = t + pathLen(x.path) / 6 + 60;
+    } else if (x.state === 'out' && t >= x.t1) { x.state = 'done'; S.turnLog.push({ t, m: (t - x.arr) / 60 }); }
+  }
+  if (G.visits.length && G.visits[0].state === 'done') G.visits = G.visits.filter(x => x.state !== 'done');
+
+  // ---- sampling
+  if (t >= S.nextSample) { S.nextSample = t + 600; sample(S); }
+  if (t >= S.nextAlert) { S.nextAlert = t + 60; evalAlerts(S, p); }
+}
+
+function yardUtil(S) { let f = 0; for (const b of S.blocks) f += b.fill; return f / (S.blocks.length * BLK_CAP); }
+function metrics(S) {
+  const t = S.t;
+  while (S.moveLog.length && S.moveLog[0] < t - 3600) S.moveLog.shift();
+  while (S.turnLog.length && S.turnLog[0].t < t - 3600) S.turnLog.shift();
+  const working = S.cranes.filter(c => c.vessel && c.status === 'work').length;
+  const assigned = S.cranes.filter(c => c.vessel).length;
+  const gmph = assigned ? S.moveLog.length / Math.max(1, assigned) : 0;
+  const occ = S.berths.filter(b => b.vessel).length / S.berths.length;
+  const anchored = S.vessels.filter(v => v.state === 'anchored');
+  const maxWait = anchored.reduce((a, v) => Math.max(a, (t - v.arr) / 3600), 0);
+  const turn = S.turnLog.length ? S.turnLog.reduce((a, x) => a + x.m, 0) / S.turnLog.length : 0;
+  return { t, gmph, movesHr: S.moveLog.length, occ, yard: yardUtil(S), gateQ: S.gate.queue.length, turn, anchored: anchored.length, maxWait, working, assigned };
+}
+function sample(S) { const m = metrics(S); S.hist.push(m); if (S.hist.length > 145) S.hist.shift(); }
+
+function evalAlerts(S, p) {
+  const want = {}, t = S.t;
+  for (const c of S.cranes) {
+    if (c.status === 'fault') want['f' + c.id] = { sev: 'crit', title: `${c.id} out of service`, detail: `${c.faultWhy}. Maintenance ETA ${fmtTime(c.faultUntil)}.`, focus: { kind: 'crane', id: c.id } };
+    else if (c.vessel && c.starve > 0.5) want['s' + c.id] = { sev: 'warn', title: `Truck starvation at ${c.id}`, detail: `Crane waited for trucks ${Math.round(c.starve * 100)}% of the last 30 min. Add prime movers or rebalance.`, focus: { kind: 'crane', id: c.id } };
+  }
+  const q = S.gate.queue.length;
+  if (q > 18) want.gate = { sev: q > 40 ? 'crit' : 'warn', title: `Gate queue ${q} trucks`, detail: `In-gate lanes saturated (${p.gateLanes} open). Consider opening more lanes or pre-advising slots.`, focus: { kind: 'gate' } };
+  for (const b of S.blocks) if (b.fill / BLK_CAP > 0.92) want['b' + b.id] = { sev: 'warn', title: `Block ${b.id} at ${Math.round(b.fill / BLK_CAP * 100)}%`, detail: 'Stacking density high; rehandles and RTG cycle times will climb.', focus: { kind: 'block', id: b.id } };
+  const yu = yardUtil(S); if (yu > 0.84) want.yard = { sev: 'crit', title: `Yard utilisation ${Math.round(yu * 100)}%`, detail: 'Above the 84% working limit. Expect slower truck turnaround.', focus: { kind: 'view', id: 'yard' } };
+  for (const v of S.vessels) if (v.state === 'anchored' && t - v.arr > 3 * 3600) want['w' + v.id] = { sev: 'warn', title: `${v.name} waiting ${((t - v.arr) / 3600).toFixed(1)} h`, detail: 'At anchorage with no free berth.', focus: { kind: 'vessel', id: v.id } };
+  for (const k in want) if (!S.alerts[k]) { S.alerts[k] = { ...want[k], key: k, since: t }; S.alertLog.unshift({ ...want[k], key: k, t, cleared: false }); }
+  for (const k in S.alerts) {
+    if (!want[k]) { const a = S.alerts[k]; S.alertLog.unshift({ ...a, t, cleared: true, title: a.title.replace(' out of service', ' back in service').replace(/ \d+ trucks| \d+%| waiting [\d.]+ h/, '') + (a.title.includes('out of service') ? '' : ' cleared') }); delete S.alerts[k]; }
+    else { S.alerts[k].title = want[k].title; S.alerts[k].detail = want[k].detail; S.alerts[k].sev = want[k].sev; }
+  }
+  if (S.alertLog.length > 60) S.alertLog.length = 60;
+}
+
+/* ================= Time formatting (terminal local time) ================= */
+const EPOCH = Date.UTC(2026, 10, 30);
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtTime(t) { const d = new Date(EPOCH + t * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
+function fmtDay(t) { const d = new Date(EPOCH + t * 1000); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONS[d.getUTCMonth()]}`; }
+function fmtDT(t) { return `${fmtDay(t).replace(/^\w+ /, '')} ${fmtTime(t)}`; }
+
+/* ================= Boot the simulation with a warm-up so history and berths are realistic ================= */
+const Sim = makeSim(20261130, -20 * 3600);
+spawnSchedule(Sim, P);
+function warmup() { while (Sim.t < 6 * 3600) step(Sim, P, 2); Sim.alertLog = Sim.alertLog.slice(0, 6); }
+
+/* ================= Forecast: clone + fast-forward ================= */
+function forecast(params, hours = 24) {
+  const S = structuredClone(Sim);
+  if (params.arrivalHrs !== P.arrivalHrs) reschedule(S, params);
+  syncFleet(S, params);
+  const m0 = S.totalMoves, w0 = S.waitLog.length; let peakQ = 0, yardPeak = 0, turnSum = 0, turnN = 0, starve = 0, n = 0, occ = 0;
+  const end = S.t + hours * 3600;
+  let lastTurn = S.turnLog.length ? S.turnLog[S.turnLog.length - 1].t : -1;
+  while (S.t < end) {
+    step(S, params, 5);
+    if (++n % 12 === 0) {
+      peakQ = Math.max(peakQ, S.gate.queue.length); yardPeak = Math.max(yardPeak, yardUtil(S));
+      for (const x of S.turnLog) if (x.t > lastTurn) { turnSum += x.m; turnN++; lastTurn = x.t; }
+      const crew = S.cranes.filter(c => c.vessel); starve += crew.length ? crew.reduce((a, c) => a + c.starve, 0) / crew.length : 0;
+      occ += S.berths.filter(b => b.vessel).length / 3;
+    }
+  }
+  const samples = n / 12; const waits = S.waitLog.slice(w0);
+  return { moves: S.totalMoves - m0, wait: waits.length ? waits.reduce((a, x) => a + x.h, 0) / waits.length : 0, peakQ, turn: turnN ? turnSum / turnN : 0, yardPeak, starve: starve / samples, occ: occ / samples, served: waits.length };
+}
+
+/* ================= 3D scene ================= */
+const canvas = $('#c'), stage = $('#stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x0e1a20, 900, 3200);
+const cam = new THREE.PerspectiveCamera(42, 1, 2, 8000);
+const controls = new THREE.OrbitControls(cam, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 40; controls.maxDistance = 2600;
+controls.screenSpacePanning = false;
+
+const hemi = new THREE.HemisphereLight(0xbfd8e6, 0x2a2a22, 0.6); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1dc, 1.2);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -620, right: 620, top: 520, bottom: -520, near: 10, far: 2600 });
+sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.6;
+scene.add(sun, sun.target); sun.target.position.set(0, 0, 120);
+
+const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, metalness: 0.1, ...o });
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+// water
+const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), M(0x1c4553, { roughness: 0.35, metalness: 0.25 }));
+water.rotation.x = -Math.PI / 2; water.position.y = -2.2; water.receiveShadow = true; scene.add(water);
+
+// land with a painted plan texture
+function landTexture() {
+  const W = 2080, H = 720, s = 2; // 0.5 m per px; covers x -520..520, z -5..355
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const X = x => (x + 520) * s, Z = z => (z + 5) * s;
+  g.fillStyle = '#3a4246'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.025})`; g.fillRect(Math.random() * W, Math.random() * H, 3, 3); }
+  g.fillStyle = '#727b7e'; g.fillRect(0, Z(-5), W, Z(46) - Z(-5));              // concrete apron
+  g.fillStyle = '#2c3336'; g.fillRect(0, Z(0), W, 4);
+  g.strokeStyle = '#9aa1a3'; g.lineWidth = 3; [3, 30].forEach(z => { g.beginPath(); g.moveTo(0, Z(z)); g.lineTo(W, Z(z)); g.stroke(); }); // crane rails
+  g.setLineDash([24, 18]); g.strokeStyle = 'rgba(240,215,120,.7)'; g.lineWidth = 2;
+  [QUAY_LANE_Z - 5, QUAY_LANE_Z + 5, MAIN_Z, NORTH_Z].forEach(z => { g.beginPath(); g.moveTo(X(-505), Z(z)); g.lineTo(X(505), Z(z)); g.stroke(); });
+  CORRIDORS.forEach(x => { g.beginPath(); g.moveTo(X(x), Z(MAIN_Z)); g.lineTo(X(x), Z(NORTH_Z)); g.stroke(); });
+  g.setLineDash([]);
+  g.fillStyle = '#e8e2c8'; g.font = 'bold 40px "Barlow Condensed", Arial Narrow, sans-serif'; g.textAlign = 'center';
+  BERTHS.forEach(b => { g.fillText(b.id, X(b.x), Z(40)); g.fillRect(X(b.x - b.len / 2) + 2, Z(36), 4, 14); });
+  // yard blocks: pale slots with grid
+  BLOCK_Z.forEach(cz => BLOCK_X.forEach(cx => {
+    g.fillStyle = '#4d565a'; g.fillRect(X(cx - BLK_LEN / 2 - 4), Z(cz - BLK_DEP / 2 - 6), (BLK_LEN + 8) * s, (BLK_DEP + 12) * s);
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1;
+    for (let i = 0; i <= BAYS; i++) { const x = cx - BAYS * 6.2 + i * 12.4; g.beginPath(); g.moveTo(X(x), Z(cz - ROWS * 1.3)); g.lineTo(X(x), Z(cz + ROWS * 1.3)); g.stroke(); }
+    g.strokeStyle = 'rgba(240,169,60,.55)'; g.lineWidth = 2; [cz - BLK_DEP / 2 - 3, cz + BLK_DEP / 2 + 3].forEach(z => { g.beginPath(); g.moveTo(X(cx - 58), Z(z)); g.lineTo(X(cx + 58), Z(z)); g.stroke(); });
+  }));
+  // parking stalls
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5;
+  for (let i = 0; i < 60; i++) { const p = POOL_SPOT(i); g.strokeRect(X(p.x - 3.5), Z(p.z - 4), 7 * s, 8 * s); }
+  // gate lanes
+  for (let i = 0; i < 10; i++) { g.fillStyle = '#596265'; g.fillRect(X(GATE_LANE_X(i) - 4.5), Z(285), 9 * s, Z(355) - Z(285)); }
+  g.fillStyle = '#e8e2c8'; g.font = 'bold 28px "Barlow Condensed", Arial Narrow, sans-serif'; g.fillText('IN-GATE', X(170), Z(282));
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); tex.encoding = THREE.sRGBEncoding;
+  return tex;
+}
+const land = new THREE.Mesh(box(1040, 6, 360), [M(0x2d3437), M(0x2d3437), new THREE.MeshStandardMaterial({ map: landTexture(), roughness: 0.92 }), M(0x2d3437), M(0x23292c), M(0x23292c)]);
+land.position.set(0, -3, 175); land.receiveShadow = true; scene.add(land);
+// outside road + hinterland
+const hinter = new THREE.Mesh(new THREE.PlaneGeometry(3200, 900), M(0x2a3a2e, { roughness: 1 })); hinter.rotation.x = -Math.PI / 2; hinter.position.set(0, -0.6, 805); scene.add(hinter);
+const road = new THREE.Mesh(new THREE.PlaneGeometry(3200, 24), M(0x343a3d)); road.rotation.x = -Math.PI / 2; road.position.set(0, -0.4, 372); scene.add(road);
+const fence = new THREE.Mesh(box(1040, 2.4, 0.4), M(0x9aa3a6, { transparent: true, opacity: 0.5 })); fence.position.set(0, 1.2, 355); scene.add(fence);
+
+// fender line & bollards
+const fenders = new THREE.InstancedMesh(box(2, 3, 1.4), M(0x111111), 110);
+for (let i = 0; i < 110; i++) { const o = new THREE.Object3D(); o.position.set(-510 + i * 9.4, -2, -5.6); o.updateMatrix(); fenders.setMatrixAt(i, o.matrix); } scene.add(fenders);
+
+// buildings
+function building(w, h, d, x, z, col = 0xc9cdc8) { const m = new THREE.Mesh(box(w, h, d), M(col)); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; }
+building(70, 18, 26, -250, 318, 0xd4d7d2); building(60, 5, 26, -250, 318 + 0.01, 0x3d6a7d).position.y = 20.5;
+building(90, 14, 34, 380, 312, 0xb9bdb6);
+building(36, 9, 18, 40, 315, 0xd9d3c4);
+const canopy = building(140, 1.5, 22, 168, 330, 0xe6e9ea); canopy.position.y = 8;
+for (let i = 0; i < 11; i++) { const p = building(0.8, 8, 0.8, 104 + i * 13, 320); const q = p.clone(); q.position.z = 340; scene.add(q); }
+const booths = new THREE.InstancedMesh(box(2.2, 3, 3), M(0x3d6a7d), 10);
+for (let i = 0; i < 10; i++) { const o = new THREE.Object3D(); o.position.set(GATE_LANE_X(i) + 5.5, 1.5, 330); o.updateMatrix(); booths.setMatrixAt(i, o.matrix); } scene.add(booths);
+
+// light masts
+const lampMat = new THREE.MeshStandardMaterial({ color: 0x332211, emissive: 0xffb347, emissiveIntensity: 0.1 });
+const mastGeo = new THREE.CylinderGeometry(0.45, 0.7, 34, 6), headGeo = box(5, 1.2, 5);
+const mastPos = [];
+CORRIDORS.forEach(x => [MAIN_Z + 2, 170, NORTH_Z - 2].forEach(z => mastPos.push([x + 3, z])));
+for (let i = -4; i <= 4; i++) mastPos.push([i * 115, 44]);
+for (const [x, z] of mastPos) { const m = new THREE.Mesh(mastGeo, M(0x8d9496)); m.position.set(x, 17, z); scene.add(m); const h = new THREE.Mesh(headGeo, lampMat); h.position.set(x, 34.5, z); scene.add(h); }
+const lampGlow = new THREE.InstancedMesh(new THREE.CircleGeometry(24, 24), new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), mastPos.length);
+mastPos.forEach(([x, z], i) => { const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.15, z); o.updateMatrix(); lampGlow.setMatrixAt(i, o.matrix); }); scene.add(lampGlow);
+
+/* containers */
+const BOX_COLORS = [0x8f2d2a, 0x2f5d8c, 0x2c7a6b, 0xc9822c, 0x6b6f72, 0xd9d6cf, 0x7a3e6a, 0x3a7d3a, 0x9c4f23, 0x225577, 0xb8a13a];
+const boxGeo = box(12.1, 2.55, 2.4);
+const boxMat = M(0xffffff, { roughness: 0.6 });
+function shuffleSlots(n, tiers, rand) { const per = n / tiers, out = []; for (let t = 0; t < tiers; t++) { const a = Array.from({ length: per }, (_, i) => i + t * per); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } out.push(...a); } return out; }
+let seedR = 7; const rnd = () => (seedR = (seedR * 16807) % 2147483647) / 2147483647;
+const blockGfx = [];
+const heatMat = []; const heatGeo = new THREE.PlaneGeometry(BLK_LEN + 8, BLK_DEP + 10);
+Sim.blocks.forEach((b, bi) => {
+  const im = new THREE.InstancedMesh(boxGeo, boxMat, BLK_CAP); im.castShadow = true; im.receiveShadow = true;
+  const order = shuffleSlots(BLK_CAP, TIERS, rnd); const o = new THREE.Object3D(); const col = new THREE.Color();
+  order.forEach((slot, k) => {
+    const tier = Math.floor(slot / (BAYS * ROWS)), r = slot % (BAYS * ROWS), bay = r % BAYS, row = Math.floor(r / BAYS);
+    o.position.set(b.cx - BAYS * 6.2 + 6.2 + bay * 12.4, 1.3 + tier * 2.6, b.cz - ROWS * 1.3 + 1.3 + row * 2.6); o.updateMatrix(); im.setMatrixAt(k, o.matrix);
+    im.setColorAt(k, col.setHex(BOX_COLORS[Math.floor(rnd() * BOX_COLORS.length)]).multiplyScalar(0.8 + rnd() * 0.3));
+  });
+  im.count = b.fill; im.userData = { kind: 'block', id: b.id }; scene.add(im);
+  const hm = new THREE.MeshBasicMaterial({ color: 0x5cc98a, transparent: true, opacity: 0.55, depthWrite: false });
+  const heat = new THREE.Mesh(heatGeo, hm); heat.rotation.x = -Math.PI / 2; heat.position.set(b.cx, 0.3, b.cz); heat.visible = false; heat.renderOrder = 2; scene.add(heat);
+  const hit = new THREE.Mesh(box(BLK_LEN, 14, BLK_DEP + 6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(b.cx, 7, b.cz); hit.userData = { kind: 'block', id: b.id }; scene.add(hit);
+  // RTG
+  const rtg = new THREE.Group(); const yel = M(0xe3a72f, { metalness: 0.3 });
+  for (const sx of [-4, 4]) for (const sz of [-1, 1]) { const leg = new THREE.Mesh(box(1, 19, 1), yel); leg.position.set(sx, 9.5, sz * 13); rtg.add(leg); }
+  for (const sx of [-4, 4]) { const beam = new THREE.Mesh(box(1.2, 1.6, 28), yel); beam.position.set(sx, 19.5, 0); beam.castShadow = true; rtg.add(beam); }
+  const cab = new THREE.Mesh(box(9.5, 2.5, 4), M(0x3b3f41)); cab.position.set(0, 20.5, 0); rtg.add(cab);
+  rtg.position.set(b.cx, 0, b.cz); scene.add(rtg);
+  blockGfx.push({ im, heat, hm, rtg, cab, phase: rnd() * 10, shown: -1 });
+});
+
+/* quay cranes */
+const craneGfx = [];
+const craneBody = M(0xdfe3e2, { metalness: 0.35, roughness: 0.55 }), craneDark = M(0x2d3a40), craneBlue = M(0x2d6f8c, { metalness: 0.3 });
+function makeCrane() {
+  const g = new THREE.Group();
+  for (const sx of [-8, 8]) for (const z of [3, 30]) { const l = new THREE.Mesh(box(1.6, 46, 1.6), craneBody); l.position.set(sx, 23, z); l.castShadow = true; g.add(l); }
+  for (const z of [3, 30]) { const sill = new THREE.Mesh(box(18, 1.5, 1.6), craneBody); sill.position.set(0, 14, z); g.add(sill); const bog = new THREE.Mesh(box(20, 2, 3), craneDark); bog.position.set(0, 1, z); g.add(bog); }
+  for (const sx of [-8, 8]) { const portal = new THREE.Mesh(box(1.6, 1.6, 28.6), craneBody); portal.position.set(sx, 44, 16.5); g.add(portal); }
+  const back = new THREE.Mesh(box(4, 3.2, 52), craneBody); back.position.set(0, 48, 22); back.castShadow = true; g.add(back);
+  const house = new THREE.Mesh(box(12, 6, 12), craneBlue); house.position.set(0, 52.5, 40); house.castShadow = true; g.add(house);
+  for (const sx of [-5, 5]) { const a1 = new THREE.Mesh(box(1, 26, 1), craneBody); a1.position.set(sx, 60, 10); a1.rotation.x = -0.32; g.add(a1); const a2 = new THREE.Mesh(box(1, 25, 1), craneBody); a2.position.set(sx, 60, 25); a2.rotation.x = 0.34; g.add(a2); }
+  const pivot = new THREE.Group(); pivot.position.set(0, 48, -4); g.add(pivot);
+  const boom = new THREE.Mesh(box(4, 3.2, 58), craneBody); boom.position.set(0, 0, -29); boom.castShadow = true; pivot.add(boom);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 8), new THREE.MeshStandardMaterial({ color: 0x5cc98a, emissive: 0x5cc98a, emissiveIntensity: 1 })); beacon.position.set(0, 73, 17); g.add(beacon);
+  const trolley = new THREE.Group(); const tb = new THREE.Mesh(box(5.5, 2.6, 7), craneDark); trolley.add(tb);
+  const cable = new THREE.Mesh(box(0.3, 1, 0.3), craneDark); cable.position.y = -0.5; trolley.add(cable);
+  const spreader = new THREE.Group(); const sp = new THREE.Mesh(box(12.4, 0.8, 2.6), M(0xe3a72f)); spreader.add(sp);
+  const carried = new THREE.Mesh(boxGeo, M(0x8f2d2a, { roughness: 0.6 })); carried.position.y = -1.7; spreader.add(carried);
+  g.add(trolley, spreader); trolley.position.set(0, 45.4, 0);
+  g.traverse(o => { o.userData.pick = g; });
+  return { g, pivot, beacon, trolley, cable, spreader, carried, boomA: 1.25 };
+}
+Sim.cranes.forEach(c => { const cg = makeCrane(); cg.g.userData = { kind: 'crane', id: c.id }; scene.add(cg.g); craneGfx.push(cg); });
+
+/* vessels (created on demand) */
+const vesselGfx = new Map();
+const hullMat = M(0x1f2f3d, { roughness: 0.6 }), bootMat = M(0x7a2723), superMat = M(0xf0f0ea), deckMat = M(0x4b5558);
+function makeVessel(v) {
+  const L = v.loa, B = v.beam, g = new THREE.Group();
+  const sh = new THREE.Shape(); const bowS = L * 0.17;
+  sh.moveTo(-L / 2, -B / 2); sh.lineTo(L / 2 - bowS, -B / 2); sh.quadraticCurveTo(L / 2 - 2, -B * 0.42, L / 2, 0); sh.quadraticCurveTo(L / 2 - 2, B * 0.42, L / 2 - bowS, B / 2); sh.lineTo(-L / 2 + 4, B / 2); sh.lineTo(-L / 2, B / 2 - 4); sh.closePath();
+  const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 14, bevelEnabled: false }), [hullMat, hullMat]); hull.rotation.x = -Math.PI / 2; hull.position.y = -3; hull.castShadow = hull.receiveShadow = true; g.add(hull);
+  const boot = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 2, bevelEnabled: false }), bootMat); boot.rotation.x = -Math.PI / 2; boot.position.y = -3.2; boot.scale.set(1.004, 1.01, 1); g.add(boot);
+  const deck = new THREE.Mesh(new THREE.ShapeGeometry(sh), deckMat); deck.rotation.x = -Math.PI / 2; deck.position.y = 11.05; g.add(deck);
+  const supX = -L / 2 + 0.2 * L;
+  const sup = new THREE.Mesh(box(12, 22, B - 4), superMat); sup.position.set(supX, 22, 0); sup.castShadow = true; g.add(sup);
+  const wing = new THREE.Mesh(box(6, 2, B + 2), superMat); wing.position.set(supX + 2, 32, 0); g.add(wing);
+  const fun = new THREE.Mesh(box(7, 10, 6), M(0x1d3c5a)); fun.position.set(-L / 2 + 12, 20, 0); g.add(fun);
+  const bayStart = -L / 2 + 0.2 * L + 10, bayEnd = L / 2 - bowS + 6; const bays = Math.max(4, Math.floor((bayEnd - bayStart) / 13));
+  const rows = Math.floor((B - 3) / 2.5), tiers = 5, cap = bays * rows * tiers;
+  const im = new THREE.InstancedMesh(boxGeo, boxMat, cap); im.castShadow = true;
+  const o = new THREE.Object3D(), col = new THREE.Color();
+  const order = shuffleSlots(cap, tiers, rnd);
+  order.forEach((slot, k) => {
+    const tier = Math.floor(slot / (bays * rows)), r = slot % (bays * rows), bay = r % bays, row = Math.floor(r / bays);
+    o.position.set(bayStart + 6.5 + bay * 13, 12.4 + tier * 2.6, -rows * 1.25 + 1.25 + row * 2.5); o.updateMatrix(); im.setMatrixAt(k, o.matrix);
+    im.setColorAt(k, col.setHex(BOX_COLORS[Math.floor(rnd() * BOX_COLORS.length)]).multiplyScalar(0.8 + rnd() * 0.3));
+  });
+  g.add(im);
+  g.traverse(x => { x.userData.pick = g; }); g.userData = { kind: 'vessel', id: v.id };
+  scene.add(g);
+  const lbl = mkLabel('v');
+  return { g, im, cap, lbl };
+}
+
+/* trucks: instanced (terminal prime movers + external hauliers) */
+const MAXT = 260;
+const cabIM = new THREE.InstancedMesh(box(3.2, 3.2, 2.7), M(0xffffff, { roughness: 0.5 }), MAXT);
+const chIM = new THREE.InstancedMesh(box(12.8, 0.9, 2.5), M(0x26292b), MAXT);
+const ldIM = new THREE.InstancedMesh(boxGeo, M(0xffffff, { roughness: 0.6 }), MAXT);
+[cabIM, chIM, ldIM].forEach(m => { m.castShadow = true; m.frustumCulled = false; scene.add(m); });
+for (let i = 0; i < MAXT; i++) ldIM.setColorAt(i, new THREE.Color(BOX_COLORS[i % BOX_COLORS.length]));
+
+/* selection ring */
+const selRing = new THREE.Mesh(new THREE.RingGeometry(1, 1.12, 64), new THREE.MeshBasicMaterial({ color: 0xf0a93c, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+selRing.rotation.x = -Math.PI / 2; selRing.visible = false; selRing.renderOrder = 5; scene.add(selRing);
+
+/* ================= CCTV planning layer ================= */
+const CAM_TYPES = { BUL: { name: 'Bullet', fov: 60, range: 110 }, PAN: { name: 'Panoramic', fov: 180, range: 70 }, FSH: { name: 'Fisheye 360°', fov: 360, range: 34 } };
+const cams = []; let camSeq = 0;
+function addCam(type, x, z, yawDeg) { const c = { id: type + '-' + String(++camSeq).padStart(2, '0'), type, x, z, yaw: yawDeg }; cams.push(c); buildCamGfx(c); return c; }
+const camGroup = new THREE.Group(); scene.add(camGroup); camGroup.visible = false;
+const camPoleGroup = new THREE.Group(); scene.add(camPoleGroup); camPoleGroup.visible = false;
+const coneMat = new THREE.MeshBasicMaterial({ color: 0x57b6c9, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+function buildCamGfx(c) {
+  if (c.gfx) { camGroup.remove(c.gfx.cone); camPoleGroup.remove(c.gfx.pole); }
+  const T = CAM_TYPES[c.type], fov = T.fov * Math.PI / 180, yaw = c.yaw * Math.PI / 180;
+  const cone = new THREE.Mesh(new THREE.CircleGeometry(T.range, 40, -yaw - fov / 2, fov), coneMat);
+  cone.rotation.x = -Math.PI / 2; cone.position.set(c.x, 0.4, c.z); cone.renderOrder = 3; camGroup.add(cone);
+  const pole = new THREE.Group();
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 14, 6), M(0x9aa3a6)); p.position.y = 7; pole.add(p);
+  const h = new THREE.Mesh(box(2.2, 1.2, 1.2), new THREE.MeshStandardMaterial({ color: 0x0f2e36, emissive: 0x57b6c9, emissiveIntensity: 0.8 })); h.position.y = 14.2; h.rotation.y = -yaw; pole.add(h);
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 10; pole.add(hit);
+  pole.position.set(c.x, 0, c.z); pole.traverse(o => o.userData.pick = pole); pole.userData = { kind: 'cam', id: c.id }; camPoleGroup.add(pole);
+  c.gfx = { cone, pole };
+}
+function removeCam(id) { const i = cams.findIndex(c => c.id === id); if (i < 0) return; const c = cams[i]; camGroup.remove(c.gfx.cone); camPoleGroup.remove(c.gfx.pole); cams.splice(i, 1); scheduleCoverage(); }
+// starting layout: apron panoramics, yard intersections, gate bullets
+for (let i = 0; i < 8; i++) addCam('PAN', -437 + i * 125, 48, -90);
+CORRIDORS.slice(1, 7).forEach((x, i) => addCam('FSH', x, i % 2 ? 120 : 220, 0));
+CORRIDORS.slice(1, 7).forEach((x, i) => addCam('BUL', x, MAIN_Z + 4, 90 + (i % 2 ? 12 : -12)));
+[[-300, NORTH_Z + 3, 0], [300, NORTH_Z + 3, 180], [60, 300, -20]].forEach(([x, z, y]) => addCam('BUL', x, z, y));
+addCam('BUL', 300, 345, 180); addCam('PAN', 40, 340, -90);
+// coverage sampling over the paved terminal
+const COV_PTS = []; for (let x = -505; x <= 505; x += 6) for (let z = 2; z <= 350; z += 6) COV_PTS.push([x, z]);
+const blindGeo = new THREE.BufferGeometry(); const blindPos = new Float32Array(COV_PTS.length * 3); blindGeo.setAttribute('position', new THREE.BufferAttribute(blindPos, 3));
+const blindPts = new THREE.Points(blindGeo, new THREE.PointsMaterial({ color: 0xef6161, size: 3.2, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false })); blindPts.visible = false; scene.add(blindPts);
+let coverage = { pct: 0, multi: 0, perCam: {} };
+function computeCoverage() {
+  let cov = 0, multi = 0, nb = 0; const per = {}; cams.forEach(c => per[c.id] = 0);
+  for (const [x, z] of COV_PTS) {
+    let n = 0;
+    for (const c of cams) {
+      const T = CAM_TYPES[c.type], dx = x - c.x, dz = z - c.z, d2 = dx * dx + dz * dz; if (d2 > T.range * T.range) continue;
+      if (T.fov < 360) { let a = Math.atan2(dz, dx) * 180 / Math.PI - c.yaw; a = ((a + 540) % 360) - 180; if (Math.abs(a) > T.fov / 2) continue; }
+      n++; per[c.id]++;
+    }
+    if (n) cov++; else { blindPos[nb * 3] = x; blindPos[nb * 3 + 1] = 0.6; blindPos[nb * 3 + 2] = z; nb++; }
+    if (n > 1) multi++;
+  }
+  blindGeo.setDrawRange(0, nb); blindGeo.attributes.position.needsUpdate = true; blindGeo.computeBoundingSphere();
+  coverage = { pct: cov / COV_PTS.length, multi: multi / COV_PTS.length, perCam: per };
+  $('#covPill').textContent = `CCTV ${cams.length} cameras · ${(coverage.pct * 100).toFixed(1)}% of paved area covered · ${(coverage.multi * 100).toFixed(1)}% by 2+`;
+  $('#covNote').textContent = `${cams.length} cameras cover ${(coverage.pct * 100).toFixed(1)}% of the paved terminal (${(coverage.multi * 100).toFixed(1)}% by two or more). Turn on the blind-spot layer to see the gaps, then place cameras to close them.`;
+}
+let covTimer = 0; function scheduleCoverage() { clearTimeout(covTimer); covTimer = setTimeout(computeCoverage, 60); }
+
+/* ================= Labels ================= */
+const labelsEl = $('#labels');
+function mkLabel(cls) { const d = document.createElement('div'); d.className = 'lbl ' + (cls || ''); labelsEl.appendChild(d); return d; }
+const blockLbls = Sim.blocks.map(b => { const d = mkLabel('b'); d.textContent = b.id; return d; });
+const craneLbls = Sim.cranes.map(c => { const d = mkLabel(''); d.textContent = c.id; return d; });
+const tmpV = new THREE.Vector3();
+function placeLabel(el, x, y, z, show) {
+  if (!show) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
+  tmpV.set(x, y, z).project(cam);
+  if (tmpV.z > 1 || tmpV.x < -1.1 || tmpV.x > 1.1 || tmpV.y < -1.1 || tmpV.y > 1.1) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.style.transform = `translate(${((tmpV.x + 1) / 2 * stage.clientWidth).toFixed(1)}px, ${((1 - tmpV.y) / 2 * stage.clientHeight).toFixed(1)}px) translate(-50%,-100%)`;
+}
+
+/* ================= Camera views ================= */
+const VIEWS = {
+  overview: [[-560, 430, -560], [0, 0, 130]],
+  quay: [[-120, 95, -230], [30, 15, 10]],
+  yard: [[260, 240, -10], [0, 0, 175]],
+  gate: [[360, 120, 470], [170, 0, 315]],
+  anchor: [[-300, 260, -150], [0, 0, -520]],
+  plan: [[0, 1150, 60], [0, 0, 175]],
+};
+let tween = null;
+function flyTo(pos, tgt, dur = 1.3) { tween = { p0: cam.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...pos), t1: new THREE.Vector3(...tgt), k: 0, dur }; }
+function flyToPoint(x, z, dist = 170) { const dir = cam.position.clone().sub(controls.target).setY(0).normalize(); if (!isFinite(dir.x)) dir.set(-0.6, 0, -0.8); flyTo([x + dir.x * dist, dist * 0.75, z + dir.z * dist], [x, 5, z]); }
+cam.position.set(...VIEWS.overview[0]); controls.target.set(...VIEWS.overview[1]);
+
+/* ================= Layers ================= */
+const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, labels: true };
+function applyLayers() {
+  blockGfx.forEach(b => { b.im.visible = layers.containers; b.heat.visible = layers.heat; });
+  vesselGfx.forEach(g => g.im.visible = layers.containers);
+  [cabIM, chIM, ldIM].forEach(m => m.visible = layers.traffic);
+  camGroup.visible = layers.cctv; camPoleGroup.visible = layers.cctv || layers.blind || placing; blindPts.visible = layers.blind;
+  $('#covPill').hidden = !(layers.cctv || layers.blind);
+}
+Object.keys(layers).forEach(k => { const el = $('#L_' + k); el.checked = layers[k]; el.addEventListener('change', () => { layers[k] = el.checked; applyLayers(); }); });
+
+/* ================= Per-frame sync of sim → scene ================= */
+const dummy = new THREE.Object3D(), tmpCol = new THREE.Color();
+const STATUS_COL = { work: 0x5cc98a, travel: 0x57b6c9, idle: 0x8aa3a2, fault: 0xef6161 };
+function pathPoint(path, k) {
+  const L = pathLen(path); let d = clamp(k, 0, 1) * L;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], s = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d <= s || i === path.length - 1) { const f = s ? Math.min(1, d / s) : 0; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), Math.atan2(b[1] - a[1], b[0] - a[0])]; }
+    d -= s;
+  }
+  const p = path[path.length - 1]; return [p[0], p[1], 0];
+}
+function vesselPose(v, t) {
+  const b = v.berth ? Sim.berths.find(x => x.id === v.berth) : null;
+  const anch = [-620 + (v.aslotFixed ?? v.aslot) * 270, -560 - (v.aslotFixed ?? v.aslot) % 2 * 90];
+  const berthP = b ? [b.x, -(v.beam / 2 + 6)] : anch;
+  switch (v.state) {
+    case 'scheduled': { const k = clamp(1 - (v.eta - t) / 7200, 0, 1); return [lerp(-2400, anch[0], smooth(k)), lerp(-900, anch[1], smooth(k)), k > 0]; }
+    case 'anchored': v.aslotFixed = v.aslot; return [anch[0], anch[1], true];
+    case 'berthing': { const k = smooth(clamp((t - v.p0) / (v.p1 - v.p0), 0, 1)); return [lerp(anch[0], berthP[0], k), lerp(anch[1], berthP[1], Math.pow(k, 0.7)), true]; }
+    case 'working': return [berthP[0], berthP[1], true];
+    case 'departing': { const k = smooth(clamp((t - v.p0) / (v.p1 - v.p0), 0, 1)); return [lerp(berthP[0], berthP[0] + 900, k), lerp(berthP[1], -1100, k * k), k < 0.98]; }
+  }
+  return [0, 0, false];
+}
+const vesselFill = v => clamp(v.fill0 * (1 - 0.92 * v.disDone / Math.max(1, v.discharge)) + 0.8 * v.loadDone / Math.max(1, v.load) * (1 - v.fill0 * 0.3), 0, 1);
+
+function syncScene(rt) {
+  const t = Sim.t;
+  // vessels
+  const live = new Set();
+  for (const v of Sim.vessels) {
+    if (v.state === 'gone') continue;
+    const [x, z, vis] = vesselPose(v, t);
+    if (!vis) continue;
+    live.add(v.id);
+    let gx = vesselGfx.get(v.id); if (!gx) { gx = makeVessel(v); vesselGfx.set(v.id, gx); gx.im.visible = layers.containers; }
+    gx.g.position.set(x, 0, z);
+    gx.g.position.y = Math.sin(rt * 0.6 + x * 0.01) * 0.25;
+    gx.im.count = Math.round(vesselFill(v) * gx.cap);
+    gx.lbl.innerHTML = `${v.name}<em>${v.state === 'working' ? Math.round(vDone(v) / v.moves * 100) + '%' : v.state}</em>`;
+    placeLabel(gx.lbl, x, 40, z, layers.labels);
+  }
+  for (const [id, gx] of vesselGfx) if (!live.has(id)) { scene.remove(gx.g); gx.im.dispose(); gx.lbl.remove(); vesselGfx.delete(id); }
+
+  // cranes
+  Sim.cranes.forEach((c, i) => {
+    const G = craneGfx[i]; G.g.position.x = c.x;
+    const v = c.vessel ? vById(Sim, c.vessel) : null;
+    const down = !!v && (v.state === 'working');
+    G.boomA = lerp(G.boomA, down ? 0 : 1.25, 0.04); G.pivot.rotation.x = G.boomA;
+    G.beacon.material.color.setHex(STATUS_COL[c.status]); G.beacon.material.emissive.setHex(STATUS_COL[c.status]);
+    let tz = 20, sy = 38, carry = false;
+    if (c.busy && G.boomA < 0.05) {
+      const p = clamp((t - c.busyStart) / (c.busyUntil - c.busyStart), 0, 1);
+      const shipZ = -(v ? v.beam / 2 + 6 : 26) - 4, landZ = QUAY_LANE_Z;
+      const dis = c.moveType === 'dis';
+      const zA = dis ? shipZ : landZ, zB = dis ? landZ : shipZ, yA = dis ? 14 : 4.2, yB = dis ? 4.2 : 14;
+      if (p < 0.15) { tz = zA; sy = lerp(36, yA, p / 0.15); carry = false; }
+      else if (p < 0.3) { tz = zA; sy = lerp(yA, 36, (p - 0.15) / 0.15); carry = true; }
+      else if (p < 0.55) { tz = lerp(zA, zB, smooth((p - 0.3) / 0.25)); sy = 36; carry = true; }
+      else if (p < 0.7) { tz = zB; sy = lerp(36, yB, (p - 0.55) / 0.15); carry = true; }
+      else if (p < 0.8) { tz = zB; sy = lerp(yB, 36, (p - 0.7) / 0.1); carry = false; }
+      else { tz = lerp(zB, zA, smooth((p - 0.8) / 0.2)); sy = 36; }
+    } else if (G.boomA > 0.05) { tz = 20; sy = 40; }
+    G.trolley.position.z = tz; G.spreader.position.set(0, sy + 0.4, tz);
+    const clen = 45.4 - sy; G.cable.scale.y = Math.max(0.1, clen); G.cable.position.y = -clen / 2 - 1.3;
+    G.carried.visible = carry;
+    if (layers.labels) { craneLbls[i].className = 'lbl' + (c.status === 'fault' ? ' f' : ''); }
+    placeLabel(craneLbls[i], c.x, 76, 17, layers.labels);
+  });
+
+  // yard blocks + RTG
+  Sim.blocks.forEach((b, i) => {
+    const G = blockGfx[i];
+    if (G.shown !== b.fill) { G.im.count = b.fill; G.shown = b.fill; }
+    const u = b.fill / BLK_CAP;
+    if (layers.heat) { tmpCol.setHex(u < 0.7 ? 0x5cc98a : u < 0.85 ? 0xf2c14e : 0xef6161); G.hm.color.copy(tmpCol); G.hm.opacity = 0.25 + u * 0.45; }
+    G.rtg.position.x = b.cx + Math.sin(rt * 0.08 * Math.min(10, speed || 1) / 3 + G.phase) * 46;
+    G.cab.position.z = Math.sin(rt * 0.3 + G.phase) * 9;
+    placeLabel(blockLbls[i], b.cx, 18, b.cz, layers.labels && cam.position.y < 900 ? true : layers.labels);
+  });
+
+  // trucks
+  let n = 0;
+  const putTruck = (x, z, yaw, loaded, ext) => {
+    if (n >= MAXT) return;
+    dummy.rotation.set(0, -yaw, 0);
+    const cx = Math.cos(yaw), cz = Math.sin(yaw);
+    dummy.position.set(x + cx * 6.8, 2.3, z + cz * 6.8); dummy.updateMatrix(); cabIM.setMatrixAt(n, dummy.matrix);
+    cabIM.setColorAt(n, tmpCol.setHex(ext ? 0xdfe6ea : 0xf0a93c));
+    dummy.position.set(x, 1.1, z); dummy.updateMatrix(); chIM.setMatrixAt(n, dummy.matrix);
+    dummy.position.set(x - cx * 0.3, 2.85, z - cz * 0.3); dummy.scale.setScalar(loaded ? 1 : 0.0001); dummy.updateMatrix(); ldIM.setMatrixAt(n, dummy.matrix); dummy.scale.setScalar(1);
+    n++;
+  };
+  const queueAt = {};
+  for (const tr of Sim.trucks) {
+    let x, z, yaw = Math.PI / 2;
+    if (tr.path && (tr.state === 'toQuay' || tr.state === 'toYard' || tr.state === 'toPool')) { [x, z, yaw] = pathPoint(tr.path, (t - tr.t0) / (tr.t1 - tr.t0)); }
+    else if (tr.state === 'atQuay' || tr.state === 'lifting') {
+      const c = cById(Sim, tr.crane); const cx = c ? c.x : tr.loc.x;
+      if (tr.state === 'lifting') { x = cx; } else { const k = queueAt[tr.crane] = (queueAt[tr.crane] || 0) + 1; x = cx - 16 * k; }
+      z = QUAY_LANE_Z; yaw = 0;
+    } else if (tr.state === 'atYard') { x = tr.loc.x; z = tr.loc.z; yaw = 0; }
+    else { const sp = POOL_SPOT(tr.spot); x = sp.x; z = sp.z; yaw = Math.PI / 2; }
+    putTruck(x, z, yaw, tr.loaded, false);
+  }
+  const G = Sim.gate;
+  G.queue.forEach((q, k) => { if (k < 70) putTruck(GATE_LANE_X(9) + 30 + (k >> 1) * 17, 365 + (k & 1) * 6, Math.PI, k % 3 === 0, true); });
+  for (const x of G.visits) {
+    if (x.state === 'in' || x.state === 'out') {
+      if (t < x.t0) { putTruck(GATE_LANE_X(x.lane), 333, -Math.PI / 2, !x.pick, true); continue; }
+      const [px, pz, yaw] = pathPoint(x.path, (t - x.t0) / (x.t1 - x.t0)); putTruck(px, pz, yaw, x.state === 'in' ? !x.pick : x.pick, true);
+    } else if (x.state === 'yard') putTruck(x.tgt.x, x.tgt.z, 0, !x.pick, true);
+  }
+  cabIM.count = chIM.count = ldIM.count = n;
+  [cabIM, chIM, ldIM].forEach(m => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+
+  // day / night
+  const hr = ((t / 3600) % 24 + 24) % 24;
+  const elev = Math.sin((hr - 6) / 12 * Math.PI), day = clamp(elev * 1.6 + 0.15, 0, 1);
+  const az = (hr - 6) / 12 * Math.PI;
+  sun.position.set(Math.cos(az) * 900, Math.max(80, elev * 900), 120 - Math.sin(az) * 300 + 400);
+  sun.intensity = 0.12 + 1.15 * day; hemi.intensity = 0.28 + 0.42 * day;
+  const sky = new THREE.Color(0x0a1520).lerp(new THREE.Color(0x8fb5c8), day);
+  scene.background = sky; scene.fog.color.copy(sky);
+  const night = 1 - day; lampMat.emissiveIntensity = 0.1 + night * 2.2; lampGlow.material.opacity = Math.max(0, night - 0.3) * 0.2;
+  hemi.color.setHex(0xbfd8e6).lerp(new THREE.Color(0xffc68a), night * 0.5);
+
+  // selection ring
+  if (sel) {
+    const p = selPos(); if (p) { selRing.visible = true; selRing.position.set(p[0], 0.8, p[1]); selRing.scale.setScalar(p[2] * (1 + Math.sin(rt * 4) * 0.04)); } else selRing.visible = false;
+  } else selRing.visible = false;
+}
+
+/* ================= Selection & inspector ================= */
+let sel = null;
+function selPos() {
+  if (!sel) return null;
+  if (sel.kind === 'vessel') { const gx = vesselGfx.get(sel.id); const v = vById(Sim, sel.id); return gx && v ? [gx.g.position.x, gx.g.position.z, v.loa * 0.58] : null; }
+  if (sel.kind === 'crane') { const c = cById(Sim, sel.id); return c ? [c.x, 14, 26] : null; }
+  if (sel.kind === 'block') { const b = bById(Sim, sel.id); return [b.cx, b.cz, 64]; }
+  if (sel.kind === 'cam') { const c = cams.find(c => c.id === sel.id); return c ? [c.x, c.z, 9] : null; }
+  if (sel.kind === 'gate') return [170, 320, 80];
+  return null;
+}
+function select(s, fly) {
+  sel = s; renderInspector(true);
+  if (s) showTab('insp');
+  if (s && fly) { const p = selPos(); if (p) flyToPoint(p[0], p[1], s.kind === 'vessel' ? 320 : s.kind === 'block' ? 200 : 160); }
+}
+function focus(f) {
+  if (!f) return;
+  if (f.kind === 'view') { flyTo(...VIEWS[f.id]); return; }
+  if (f.kind === 'gate') { flyTo(...VIEWS.gate); sel = { kind: 'gate' }; renderInspector(true); showTab('insp'); return; }
+  select(f, true);
+}
+const pct = x => Math.round(x * 100) + '%';
+function renderInspector(force) {
+  const body = $('#inspBody'); $('#inspEmpty').hidden = !!sel;
+  if (!sel) { body.innerHTML = ''; return; }
+  if (!force && $('#p_insp').hidden) return;
+  const t = Sim.t; let h = '';
+  if (sel.kind === 'vessel') {
+    const v = vById(Sim, sel.id); if (!v) { sel = null; return renderInspector(true); }
+    const crew = Sim.cranes.filter(c => c.vessel === v.id);
+    const rateNow = crew.length * P.craneRate * 0.8;
+    const etc = v.state === 'working' && rateNow ? t + (v.moves - vDone(v)) / rateNow * 3600 : null;
+    h = `<div><h3>${v.name}</h3><div class="sub">${v.svc} · Voy ${v.voy} · LOA ${v.loa} m · Beam ${v.beam} m</div></div>
+      <div><span class="pill ${v.state === 'working' ? 'acc' : v.state === 'anchored' ? 'warn' : 'info'}">${v.state}</span> ${v.berth ? `<span class="pill">${v.berth}</span>` : ''}</div>
+      <div><div class="bar"><i style="width:${v.disDone / v.moves * 100}%;background:var(--sea)"></i><i style="width:${v.loadDone / v.moves * 100}%;background:var(--accent)"></i></div>
+      <p class="note" style="margin-top:5px">Discharge ${v.disDone}/${v.discharge} · Load ${v.loadDone}/${v.load}</p></div>
+      <dl class="kv"><dt>ETA</dt><dd>${fmtDT(v.eta)}</dd>
+      ${v.arr != null ? `<dt>Arrived</dt><dd>${fmtDT(v.arr)}</dd>` : ''}
+      ${v.berthedAt ? `<dt>All fast</dt><dd>${fmtDT(v.berthedAt)}</dd>` : ''}
+      ${v.state === 'anchored' ? `<dt>Waiting</dt><dd>${((t - v.arr) / 3600).toFixed(1)} h</dd>` : v.wait ? `<dt>Anchorage wait</dt><dd>${(v.wait / 3600).toFixed(1)} h</dd>` : ''}
+      <dt>Quay cranes</dt><dd>${crew.map(c => c.id).join(' ') || '—'}</dd>
+      ${etc ? `<dt>Est. completion</dt><dd>${fmtDT(etc)}</dd>` : ''}
+      <dt>Total moves</dt><dd>${v.moves}</dd></dl>`;
+  } else if (sel.kind === 'crane') {
+    const c = cById(Sim, sel.id); const v = c.vessel ? vById(Sim, c.vessel) : null;
+    h = `<div><h3>${c.id}</h3><div class="sub">Ship-to-shore crane · twin-lift · outreach 22 rows</div></div>
+      <div><span class="pill ${c.status === 'work' ? 'ok' : c.status === 'fault' ? 'crit' : c.status === 'travel' ? 'info' : ''}">${c.status}</span></div>
+      <dl class="kv"><dt>Assigned vessel</dt><dd>${v ? v.name : '—'}</dd><dt>Position</dt><dd>${c.x.toFixed(0)} m</dd>
+      <dt>Moves (session)</dt><dd>${c.moves}</dd><dt>Waiting for trucks</dt><dd>${pct(c.starve)} of last 30 min</dd>
+      <dt>Trucks assigned</dt><dd>${Sim.trucks.filter(x => x.crane === c.id).length}</dd>
+      ${c.status === 'fault' ? `<dt>Fault</dt><dd>${c.faultWhy}</dd><dt>Back in service</dt><dd>${fmtTime(c.faultUntil)}</dd>` : ''}</dl>
+      <div class="btnrow">${c.status === 'fault' ? `<button class="btn" data-act="repair">Mark repaired</button>` : `<button class="btn danger" data-act="fault">Inject breakdown</button>`}</div>`;
+  } else if (sel.kind === 'block') {
+    const b = bById(Sim, sel.id); const u = b.fill / BLK_CAP; const ext = Sim.gate.visits.filter(x => x.block === b.id && x.state === 'yard').length; const itv = Sim.trucks.filter(x => x.block === b.id && x.state === 'atYard').length;
+    h = `<div><h3>Block ${b.id}</h3><div class="sub">${BAYS} bays × ${ROWS} rows × ${TIERS} tiers · RTG-${b.id}</div></div>
+      <div><div class="bar"><i style="width:${u * 100}%;background:${u < 0.7 ? 'var(--ok)' : u < 0.85 ? 'var(--warn)' : 'var(--crit)'}"></i></div><p class="note" style="margin-top:5px">${b.fill} of ${BLK_CAP} slots (${pct(u)})</p></div>
+      <dl class="kv"><dt>Terminal trucks at block</dt><dd>${itv}</dd><dt>External trucks at block</dt><dd>${ext}</dd><dt>Est. rehandle rate</dt><dd>${(8 + Math.max(0, u - 0.6) * 60).toFixed(0)}%</dd></dl>`;
+  } else if (sel.kind === 'cam') {
+    const c = cams.find(c => c.id === sel.id); if (!c) { sel = null; return renderInspector(true); }
+    const T = CAM_TYPES[c.type];
+    h = `<div><h3>${c.id}</h3><div class="sub">${T.name} · FOV ${T.fov}° · range ${T.range} m</div></div>
+      <dl class="kv"><dt>Position</dt><dd>${c.x.toFixed(0)}, ${c.z.toFixed(0)} m</dd><dt>Area covered</dt><dd>${((coverage.perCam[c.id] || 0) * 36).toLocaleString()} m²</dd><dt>Terminal coverage</dt><dd>${(coverage.pct * 100).toFixed(1)}%</dd></dl>
+      ${T.fov < 360 ? `<div class="ctl"><label for="camYaw">Heading</label><output>${Math.round(((c.yaw % 360) + 360) % 360)}°</output><input type="range" id="camYaw" min="-180" max="180" value="${((c.yaw + 540) % 360) - 180}"></div>` : ''}
+      <div class="btnrow"><button class="btn danger" data-act="rmcam">Remove camera</button></div>`;
+  } else if (sel.kind === 'gate') {
+    const m = metrics(Sim);
+    h = `<div><h3>In-gate complex</h3><div class="sub">${P.gateLanes} of 10 lanes open · OCR + RFID</div></div>
+      <dl class="kv"><dt>Queue outside</dt><dd>${Sim.gate.queue.length} trucks</dd><dt>External trucks inside</dt><dd>${Sim.gate.visits.length}</dd><dt>Avg turnaround (1 h)</dt><dd>${m.turn.toFixed(0)} min</dd></dl>`;
+  }
+  const active = document.activeElement && document.activeElement.id === 'camYaw';
+  if (active) { const o = body.querySelector('output'); if (o) o.textContent = Math.round(((cams.find(c => c.id === sel.id).yaw % 360) + 360) % 360) + '°'; return; }
+  body.innerHTML = h;
+}
+$('#inspBody').addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a || !sel) return;
+  if (a.dataset.act === 'fault') faultCrane(Sim, cById(Sim, sel.id), 'Manual breakdown (scenario)', 60);
+  if (a.dataset.act === 'repair') cById(Sim, sel.id).faultUntil = Sim.t;
+  if (a.dataset.act === 'rmcam') { removeCam(sel.id); sel = null; }
+  evalAlerts(Sim, P); renderInspector(true); renderAlerts();
+});
+$('#inspBody').addEventListener('input', e => {
+  if (e.target.id !== 'camYaw' || !sel) return; const c = cams.find(c => c.id === sel.id); c.yaw = +e.target.value; buildCamGfx(c); applyLayers(); scheduleCoverage();
+  const o = e.target.parentElement.querySelector('output'); if (o) o.textContent = Math.round(((c.yaw % 360) + 360) % 360) + '°';
+});
+
+/* picking */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let downAt = null;
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let placing = false;
+canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+  const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, cam);
+  if (placing) {
+    const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && Math.abs(p.x) < 515 && p.z > -2 && p.z < 352) {
+      const type = $('#camType').value; const yaw = Math.atan2(175 - p.z, -p.x) * 180 / Math.PI;
+      const c = addCam(type, p.x, p.z, type === 'PAN' ? Math.round(yaw / 15) * 15 : yaw); stopPlacing(); scheduleCoverage(); applyLayers(); setTimeout(() => select({ kind: 'cam', id: c.id }), 80);
+    }
+    return;
+  }
+  const targets = [...[...vesselGfx.values()].map(g => g.g), ...craneGfx.map(c => c.g), ...blockGfx.map(b => b.im)];
+  if (camPoleGroup.visible) targets.push(...camPoleGroup.children);
+  scene.children.forEach(o => { if (o.userData && o.userData.kind === 'block' && !o.isInstancedMesh) targets.push(o); });
+  const hits = ray.intersectObjects(targets, true);
+  for (const h of hits) {
+    let o = h.object; const root = o.userData.pick || o; const ud = root.userData;
+    if (ud && ud.kind) { select({ kind: ud.kind, id: ud.id }, false); return; }
+  }
+});
+function stopPlacing() { placing = false; $('#placeBanner').hidden = true; canvas.style.cursor = ''; }
+$('#addCam').addEventListener('click', () => { placing = true; $('#placeBanner').hidden = false; canvas.style.cursor = 'crosshair'; layers.cctv = true; $('#L_cctv').checked = true; applyLayers(); if (cam.position.y < 400) flyTo(...VIEWS.plan); });
+$('#placeCancel').addEventListener('click', stopPlacing);
+
+/* ================= Panels ================= */
+function showTab(id) {
+  $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === id));
+  ['sched', 'alerts', 'whatif', 'insp'].forEach(k => $('#p_' + k).hidden = k !== id);
+  if (id === 'insp') renderInspector(true); if (id === 'sched') renderSchedule(); if (id === 'alerts') renderAlerts();
+}
+$$('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+$$('[data-view]').forEach(b => b.addEventListener('click', () => flyTo(...VIEWS[b.dataset.view])));
+$('#alertBtn').addEventListener('click', () => showTab('alerts'));
+
+let speed = 10;
+$$('#speed button').forEach(b => b.addEventListener('click', () => { speed = +b.dataset.s; $$('#speed button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
+
+// KPI tiles
+const css = getComputedStyle(document.documentElement);
+const tok = n => css.getPropertyValue(n).trim();
+const KPI = [
+  { k: 'gmph', lab: 'Crane productivity', unit: 'mph', fmt: v => v.toFixed(1), sub: m => `${m.movesHr} moves last hour`, st: v => v < 18 ? 'crit' : v < 23 ? 'warn' : '' },
+  { k: 'occ', lab: 'Berth occupancy', unit: '%', fmt: v => Math.round(v * 100), sub: m => `${Math.round(m.occ * 3)} of 3 berths`, st: () => '' },
+  { k: 'yard', lab: 'Yard utilisation', unit: '%', fmt: v => (v * 100).toFixed(1), sub: () => `${BLK_CAP * 28} slot capacity`, st: v => v > 0.84 ? 'crit' : v > 0.78 ? 'warn' : '' },
+  { k: 'turn', lab: 'Truck turnaround', unit: 'min', fmt: v => v.toFixed(0), sub: m => `gate queue ${m.gateQ}`, st: v => v > 75 ? 'crit' : v > 55 ? 'warn' : '' },
+  { k: 'anchored', lab: 'Vessels at anchorage', unit: '', fmt: v => v, sub: m => m.anchored ? `longest wait ${m.maxWait.toFixed(1)} h` : 'no berth waiting', st: (v, m) => m.maxWait > 6 ? 'crit' : m.maxWait > 3 ? 'warn' : '' },
+];
+$('#kpis').innerHTML = KPI.map(k => `<div class="kpi" id="k_${k.k}"><div class="lab"><span>${k.lab}</span><span class="s"></span></div><div class="val"></div><canvas width="208" height="60"></canvas></div>`).join('') +
+  `<div class="kpi" id="k_today"><div class="lab"><span>Moves today</span><span class="s"></span></div><div class="val"></div><canvas width="208" height="60"></canvas></div>`;
+function spark(cv, vals, color) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
+  if (vals.length < 2) return;
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
+  const X = i => i / (vals.length - 1) * (W - 8) + 2, Y = v => H - 6 - (v - lo) / (hi - lo) * (H - 14);
+  g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 1; for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(0, H * i / 3); g.lineTo(W, H * i / 3); g.stroke(); }
+  g.beginPath(); vals.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)));
+  g.strokeStyle = color; g.lineWidth = 2.5; g.stroke();
+  g.lineTo(X(vals.length - 1), H); g.lineTo(X(0), H); g.closePath(); g.globalAlpha = 0.15; g.fillStyle = color; g.fill(); g.globalAlpha = 1;
+  g.beginPath(); g.arc(X(vals.length - 1), Y(vals[vals.length - 1]), 4, 0, 7); g.fillStyle = color; g.fill();
+}
+function renderKPIs() {
+  const m = metrics(Sim); const hist = Sim.hist.slice(-72);
+  KPI.forEach(k => {
+    const el = $('#k_' + k.k); const v = m[k.k]; const s = k.st(v, m);
+    el.className = 'kpi ' + s; el.querySelector('.val').innerHTML = `${k.fmt(v)}<small>${k.unit}</small>`; el.querySelector('.s').textContent = k.sub(m);
+    spark(el.querySelector('canvas'), [...hist.map(h => h[k.k]), v], s === 'crit' ? tok('--crit') : s === 'warn' ? tok('--warn') : tok('--accent'));
+  });
+  const el = $('#k_today'); el.querySelector('.val').innerHTML = `${Sim.movesToday.toLocaleString()}<small>≈ ${Math.round(Sim.movesToday * 1.62).toLocaleString()} TEU</small>`;
+  el.querySelector('.s').textContent = 'since 00:00';
+  spark(el.querySelector('canvas'), [...hist.map(h => h.movesHr), m.movesHr], tok('--sea'));
+  // crane chips
+  const chips = $('#craneChips');
+  if (!chips.children.length) chips.innerHTML = Sim.cranes.map(c => `<button class="chip" data-c="${c.id}">${c.id.slice(2)}</button>`).join('');
+  Sim.cranes.forEach((c, i) => { const el = chips.children[i]; el.dataset.s = c.status; el.classList.toggle('starve', !!c.vessel && c.starve > 0.5); el.title = `${c.id}: ${c.status}`; });
+  const busy = Sim.trucks.filter(x => x.state !== 'idle').length;
+  $('#fleetTxt').textContent = `Trucks ${busy}/${Sim.trucks.length} busy`;
+  $('#gateTxt').textContent = `Ext. inside ${Sim.gate.visits.length}`;
+  $('#clock').innerHTML = `${fmtDay(Sim.t)} · ${fmtTime(Sim.t)}<small>${speed ? speed + '×' : 'paused'}</small>`;
+}
+$('#craneChips').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) select({ kind: 'crane', id: b.dataset.c }, true); });
+
+// Berth schedule (Gantt) with projection
+function projectSchedule() {
+  const t = Sim.t, rows = { B1: [], B2: [], B3: [] }, free = {};
+  const rate = P.craneRate * 0.78;
+  for (const b of Sim.berths) free[b.id] = t;
+  for (const v of Sim.vessels) {
+    if (v.state === 'gone' && v.berth && v.dep > t - 8 * 3600) rows[v.berth].push({ v, s: v.p0b ?? (v.berthedAt - 3600), e: v.dep, cls: 'done' });
+    if (['berthing', 'working', 'departing'].includes(v.state)) {
+      const crew = Math.max(1, Sim.cranes.filter(c => c.vessel === v.id && c.status !== 'fault').length || Math.min(P.cranesPerVessel, 3));
+      const s = v.state === 'berthing' ? v.p0 : (v.berthedAt - 3600);
+      const e = v.state === 'departing' ? v.p1 : t + (v.state === 'berthing' ? v.p1 - t : 0) + (v.moves - vDone(v)) / (crew * rate) * 3600 + 2700;
+      v.p0b = s; rows[v.berth].push({ v, s, e, cls: 'live' }); free[v.berth] = e;
+    }
+  }
+  const crewPlan = Math.min(P.cranesPerVessel, 4);
+  for (const v of Sim.vessels.filter(v => v.state === 'anchored' || v.state === 'scheduled').sort((a, b) => a.eta - b.eta)) {
+    const bid = Object.keys(free).sort((a, b) => free[a] - free[b])[0];
+    const s = Math.max(v.state === 'anchored' ? t : v.eta, free[bid]);
+    const e = s + 3600 + v.moves / (crewPlan * rate) * 3600 + 2700;
+    const waitH = (s - v.eta) / 3600;
+    rows[bid].push({ v, s, e, cls: waitH > 1.5 ? 'plan late' : 'plan', wait: waitH, eta: v.eta }); free[bid] = e;
+    v.projBerth = bid; v.projWait = waitH; v.projStart = s;
+  }
+  return rows;
+}
+function renderSchedule() {
+  if ($('#p_sched').hidden) return;
+  const t = Sim.t, w0 = t - 8 * 3600, w1 = t + 40 * 3600, X = x => clamp((x - w0) / (w1 - w0) * 100, 0, 100);
+  const rows = projectSchedule();
+  let h = '<div class="g-axis">';
+  const first = Math.ceil(w0 / 21600) * 21600;
+  let grid = '';
+  for (let x = first; x < w1; x += 21600) { const hh = fmtTime(x); h += `<span style="left:${X(x)}%">${hh === '00:00' ? fmtDay(x).slice(4) : hh}</span>`; }
+  h += '</div>';
+  for (const b of ['B1', 'B2', 'B3']) {
+    h += `<div class="g-row"><b>${b}</b>`;
+    for (let x = first; x < w1; x += 21600) h += `<div class="g-grid" style="left:${X(x)}%;top:0"></div>`;
+    for (const r of rows[b]) {
+      if (r.e < w0 || r.s > w1) continue;
+      if (r.wait > 0.2 && r.eta > w0) h += `<div class="g-wait" style="left:${X(r.eta)}%;width:${X(r.s) - X(r.eta)}%" title="Wait ${r.wait.toFixed(1)} h"></div>`;
+      h += `<div class="g-bar ${r.cls}" data-v="${r.v.id}" style="left:${X(r.s)}%;width:${Math.max(1, X(r.e) - X(r.s))}%" title="${r.v.name} · ${fmtDT(r.s)} → ${fmtDT(r.e)}">${r.v.name}</div>`;
+    }
+    h += '</div>';
+  }
+  h += `<div class="g-now" style="left:calc(34px + (100% - 34px) * ${X(t) / 100})"></div>`;
+  $('#gantt').innerHTML = h;
+  const up = Sim.vessels.filter(v => ['scheduled', 'anchored', 'berthing', 'working'].includes(v.state)).slice(0, 9);
+  $('#lineup').innerHTML = `<tr><th>Vessel</th><th>ETA</th><th>Moves</th><th>Status</th></tr>` + up.map(v => {
+    let st;
+    if (v.state === 'working') st = `<span class="pill acc">${v.berth} ${Math.round(vDone(v) / v.moves * 100)}%</span>`;
+    else if (v.state === 'berthing') st = `<span class="pill info">berthing ${v.berth}</span>`;
+    else if (v.state === 'anchored') st = `<span class="pill warn">anchored ${((t - v.arr) / 3600).toFixed(1)} h</span>`;
+    else st = v.projWait > 1.5 ? `<span class="pill warn">${v.projBerth} · wait ${v.projWait.toFixed(1)} h</span>` : `<span class="pill">${v.projBerth} on arrival</span>`;
+    return `<tr data-v="${v.id}"><td><b style="font-weight:600">${v.name}</b><br><span class="muted">${v.svc} · ${v.loa} m</span></td><td>${fmtDT(v.eta)}</td><td>${v.moves}</td><td>${st}</td></tr>`;
+  }).join('');
+}
+$('#p_sched').addEventListener('click', e => { const r = e.target.closest('[data-v]'); if (!r) return; const id = r.dataset.v; const v = vById(Sim, id); if (!v) return; if (vesselGfx.has(id)) select({ kind: 'vessel', id }, true); else { sel = { kind: 'vessel', id }; renderInspector(true); showTab('insp'); } });
+
+function renderAlerts() {
+  const act = Object.values(Sim.alerts).sort((a, b) => (a.sev === 'crit' ? 0 : 1) - (b.sev === 'crit' ? 0 : 1) || b.since - a.since);
+  const nc = act.filter(a => a.sev === 'crit').length;
+  const btn = $('#alertBtn'); btn.classList.toggle('has-crit', nc > 0); btn.classList.toggle('has-warn', act.length > 0 && !nc);
+  $('#alertTxt').textContent = act.length ? `${act.length} active alert${act.length > 1 ? 's' : ''}` : 'No active alerts';
+  const cnt = $('#alertCount'); cnt.hidden = !act.length; cnt.textContent = act.length;
+  if ($('#p_alerts').hidden) return;
+  $('#alertsActive').innerHTML = act.length ? act.map(a => `<div class="al ${a.sev}" data-k="${a.key}"><span class="sev"></span><div><b>${a.title}</b><p>${a.detail}</p></div><time>${fmtTime(a.since)}</time></div>`).join('') : '<div class="empty">All clear. Alerts appear here for crane faults, truck starvation, gate queues, yard density and berth waits.</div>';
+  $('#alertsLog').innerHTML = Sim.alertLog.slice(0, 25).map((a, i) => `<div class="al ${a.cleared ? 'cleared' : a.sev}" data-l="${i}"><span class="sev"></span><div><b>${a.title}</b>${a.cleared ? '' : `<p>${a.detail}</p>`}</div><time>${fmtTime(a.t)}</time></div>`).join('');
+}
+$('#p_alerts').addEventListener('click', e => {
+  const a = e.target.closest('[data-k],[data-l]'); if (!a) return;
+  const al = a.dataset.k ? Sim.alerts[a.dataset.k] : Sim.alertLog[+a.dataset.l]; if (al && !al.cleared) focus(al.focus);
+});
+
+// What-if controls
+const W = [['trucks', 'w_trucks', v => v + ' trucks'], ['cranesPerVessel', 'w_cpv', v => v + ' cranes'], ['craneRate', 'w_rate', v => v + ' mph'], ['arrivalHrs', 'w_arr', v => 'every ' + v + ' h'], ['gateLanes', 'w_lanes', v => v + ' lanes'], ['gateDemand', 'w_gate', v => Math.round(v * 100) + '%']];
+function syncControls() { W.forEach(([k, id, f]) => { $('#' + id).value = P[k]; $('#o_' + id.slice(2)).textContent = f(P[k]); }); }
+W.forEach(([k, id, f]) => $('#' + id).addEventListener('input', e => {
+  P[k] = +e.target.value; $('#o_' + id.slice(2)).textContent = f(P[k]);
+  if (k === 'trucks') syncFleet(Sim, P);
+  if (k === 'arrivalHrs') reschedule(Sim, P);
+  if (k === 'cranesPerVessel') Sim.vessels.forEach(v => v.nextAssign = 0);
+}));
+$('#resetP').addEventListener('click', () => { const arr = P.arrivalHrs; Object.assign(P, DEFAULT_P); syncControls(); syncFleet(Sim, P); if (arr !== P.arrivalHrs) reschedule(Sim, P); Sim.vessels.forEach(v => v.nextAssign = 0); $('#fcOut').innerHTML = ''; });
+$('#runFc').addEventListener('click', () => {
+  const btn = $('#runFc'); btn.textContent = 'Running…'; btn.disabled = true;
+  setTimeout(() => {
+    const t0 = performance.now();
+    const base = forecast({ ...DEFAULT_P }), mine = forecast({ ...P });
+    const rows = [['Container moves', 'moves', v => v.toLocaleString(), 1], ['Avg berth occupancy', 'occ', v => pct(v), 0], ['Avg anchorage wait', 'wait', v => v.toFixed(1) + ' h', -1], ['Crane time waiting for trucks', 'starve', v => pct(v), -1], ['Avg truck turnaround', 'turn', v => v.toFixed(0) + ' min', -1], ['Peak gate queue', 'peakQ', v => v, -1], ['Peak yard utilisation', 'yardPeak', v => (v * 100).toFixed(1) + '%', -1]];
+    const same = W.every(([k]) => P[k] === DEFAULT_P[k]);
+    $('#fcOut').innerHTML = `<h2>Next 24 h from ${fmtTime(Sim.t)}</h2><table class="list fc"><tr><th></th><th>Plan</th><th>Your settings</th></tr>` + rows.map(([l, k, f, dir]) => {
+      const d = mine[k] - base[k]; const rel = Math.abs(d) / Math.max(1e-6, Math.abs(base[k]));
+      const cls = !dir || rel < 0.02 ? '' : (d > 0) === (dir > 0) ? 'better' : 'worse';
+      return `<tr><td>${l}</td><td>${f(base[k])}</td><td class="${cls}">${f(mine[k])}</td></tr>`;
+    }).join('') + `</table><p class="note" style="margin-top:6px">${same ? 'Your settings match the plan; adjust the sliders above to compare.' : 'Green is better than plan, red is worse.'} Both runs start from the current live state with the same random seed. Computed in ${Math.round(performance.now() - t0)} ms.</p>`;
+    btn.textContent = 'Run 24 h forecast'; btn.disabled = false;
+  }, 30);
+});
+$('#sc_bunch').addEventListener('click', () => {
+  for (let i = 0; i < 3; i++) { const v = newVessel(Sim, Sim.t + 600 + i * 1200); Sim.vessels.push(v); }
+  Sim.vessels.sort((a, b) => a.eta - b.eta); flyTo(...VIEWS.anchor);
+});
+$('#sc_crane').addEventListener('click', () => {
+  const pool = Sim.cranes.filter(c => c.status !== 'fault').sort((a, b) => (b.vessel ? 1 : 0) - (a.vessel ? 1 : 0));
+  pool.slice(0, 2).forEach(c => faultCrane(Sim, c, 'Scenario: hoist motor failure', 150)); evalAlerts(Sim, P); renderAlerts(); flyTo(...VIEWS.quay);
+});
+$('#sc_gate').addEventListener('click', () => { Sim.gate.surgeUntil = Sim.t + 4 * 3600; flyTo(...VIEWS.gate); });
+
+/* ================= Main loop ================= */
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(stage);
+let last = performance.now(), uiAcc = 0, slowAcc = 0, rt = 0;
+function frame(now) {
+  const dtR = Math.min(0.1, (now - last) / 1000); last = now; rt += dtR;
+  let simDt = dtR * speed; while (simDt > 0) { const d = Math.min(simDt, 1); step(Sim, P, d); simDt -= d; }
+  if (tween) { tween.k = Math.min(1, tween.k + dtR / tween.dur); const k = smooth(tween.k); cam.position.lerpVectors(tween.p0, tween.p1, k); controls.target.lerpVectors(tween.t0, tween.t1, k); if (tween.k >= 1) tween = null; }
+  controls.update();
+  syncScene(rt);
+  renderer.render(scene, cam);
+  uiAcc += dtR; slowAcc += dtR;
+  if (uiAcc > 0.5) { uiAcc = 0; renderKPIs(); renderAlerts(); renderInspector(false); }
+  if (slowAcc > 2) { slowAcc = 0; renderSchedule(); }
+  requestAnimationFrame(frame);
+}
+setTimeout(() => {
+  warmup(); syncControls(); computeCoverage(); applyLayers(); resize();
+  renderKPIs(); renderSchedule(); renderAlerts();
+  $('#loading').hidden = true;
+  requestAnimationFrame(t => { last = t; frame(t); });
+}, 20);
+})();
+</script>
+
+</body></html>
