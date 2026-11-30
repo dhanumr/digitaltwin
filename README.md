@@ -36,7 +36,7 @@ Then open http://localhost:8080. Without device integration you can also just op
 ## AutoCAD drawings
 
 - **DXF** (recommended): in AutoCAD use *Save As > AutoCAD DXF* (ASCII). Lines, polylines (including arcs), arcs and circles are read. Block references (INSERT) are skipped, so *Explode* blocks you want to see, and close outlines (`PEDIT > Close`) so they can be extruded.
-- **DWG**: install the free **ODA File Converter** from the Open Design Alliance website. The local server finds it in `C:\Program Files\ODA\...` automatically, or set `"odaConverter": "C:\path\to\ODAFileConverter.exe"` in `server/config.json`. The DWG is converted on your computer and never uploaded anywhere.
+- **DWG**: install the free **ODA File Converter** from the Open Design Alliance website. The local server finds it in `C:\Program Files\ODA\...` automatically, or set `"odaConverter": "C:\\path\\to\\ODAFileConverter.exe"` in `server/config.json`. The DWG is converted on your computer and never uploaded anywhere.
 - **PDF / PNG / JPG** exports of drawings: upload them as the *Site image* to use as a flat underlay.
 - The drawing, its layer settings and alignment are saved per location in this browser.
 
