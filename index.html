@@ -308,7 +308,7 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <p class="status" id="cadMsg"></p>
       <div id="cadCtl" hidden>
         <p class="note" id="cadInfo"></p>
-        <div class="btnrow"><button class="btn primary" id="cadLayers">Layers &amp; heights…</button><button class="btn" id="cadCalib">Calibrate scale</button><button class="btn" id="cadFit">Re-centre</button></div>
+        <div class="btnrow"><button class="btn primary" id="cadLayers">Layers &amp; heights…</button><button class="btn" id="cadCalib">Calibrate scale</button><button class="btn" id="cadAlign" title="Match the drawing to the aerial photo with two points">Align to photo</button><button class="btn" id="cadFit">Re-centre</button></div>
         <div class="grid2"><label class="field">Drawing units<select id="cad_units"><option value="0">Auto (from file)</option><option value="6">Metres</option><option value="4">Millimetres</option><option value="5">Centimetres</option><option value="2">Feet</option><option value="1">Inches</option></select></label>
         <label class="field" style="flex-direction:row;align-items:center;gap:6px;margin-top:16px"><input type="checkbox" id="cad_flip"> Mirror</label></div>
         <label class="field" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="cad_hide"> Hide the simulated terminal (yard, cranes, ships, buildings)</label>
@@ -1037,7 +1037,7 @@ CORRIDORS.forEach(x => [MAIN_Z + 2, 170, NORTH_Z - 2].forEach(z => mastPos.push(
 for (const [x, z] of mastPos) { const m = new THREE.Mesh(mastGeo, M(0x8d9496)); m.position.set(x, 17, z); scene.add(m); const h = new THREE.Mesh(headGeo, lampMat); h.position.set(x, 34.5, z); scene.add(h); }
 const lampGlow = new THREE.InstancedMesh(new THREE.CircleGeometry(24, 24), new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), mastPos.length);
 mastPos.forEach(([x, z], i) => { const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.15, z); o.updateMatrix(); lampGlow.setMatrixAt(i, o.matrix); }); scene.add(lampGlow);
-const BUILTIN_STATIC = scene.children.filter(o => ![hemi, sun, sun.target, water, land, hinter, road].includes(o));   // fence, fenders, buildings, gate, light masts
+const BUILTIN_STATIC = scene.children.filter(o => ![hemi, sun, sun.target, water].includes(o));   // land slab, hinterland, road, fence, fenders, buildings, gate, light masts
 const landTopMat = land.material[2], landPlainMat = M(0x3f474a, { roughness: 0.95 });
 let builtinShown = true;
 
@@ -1857,7 +1857,7 @@ $('#throughOp').addEventListener('input', e => { if (through && through.c.live) 
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let downAt = null;
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let placing = null;   // 'cam' | 'ant' | 'device' while placing
-let placeFn = null;
+let placeFn = null, placeFree = false;   // placeFree: clicks anywhere on the ground count (drawing tools)
 canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
@@ -1869,7 +1869,7 @@ canvas.addEventListener('pointerup', e => {
     return;
   }
   if (placeFn) {
-    const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && Math.abs(p.x) < HALF - 5 && p.z > -2 && p.z < 352) { const f = placeFn; stopPlacing(); f(p.x, p.z); }
+    const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && (placeFree || (Math.abs(p.x) < HALF - 5 && p.z > -2 && p.z < 352))) { const f = placeFn; stopPlacing(); f(p.x, p.z); }
     return;
   }
   if (placing === 'ant') {
@@ -2275,9 +2275,10 @@ function applySpec(o, spec) {
   }
   if (sel && sel.id === o.id) renderInspector(true);
 }
-function startPlace(text, fn) {
+function startPlace(text, fn, free) {
+  if (typeof fn === 'boolean') [fn, free] = [free, fn];   // startPlace(text, true, fn) for free placement
   if (through) exitThrough();
-  placing = 'device'; placeFn = fn; $('#placeTxt').textContent = text; $('#placeBanner').hidden = false; canvas.style.cursor = 'crosshair';
+  placing = 'device'; placeFn = fn; placeFree = !!free; $('#placeTxt').textContent = text; $('#placeBanner').hidden = false; canvas.style.cursor = 'crosshair';
   applyLayers(); if (cam.position.y < 400) flyTo(...VIEWS.plan);
 }
 function moveDevice(o) {
@@ -2875,9 +2876,9 @@ function calibMarker(x, z) { const m = new THREE.Mesh(calibGeo, calibMat); m.pos
 $('#cadCalib').addEventListener('click', () => {
   if (!cad.data && !(cad.p.traced || []).length) return;
   calib && calib.marks.forEach(m => scene.remove(m)); calib = { marks: [] };
-  startPlace('Calibrate: click the first end of a known distance (for example a scale bar or a quay length)', (x1, z1) => {
+  startPlace('Calibrate: click the first end of a known distance (for example a scale bar or a quay length)', true, (x1, z1) => {
     calib.marks.push(calibMarker(x1, z1));
-    startPlace('Now click the other end', (x2, z2) => {
+    startPlace('Now click the other end', true, (x2, z2) => {
       calib.marks.push(calibMarker(x2, z2));
       setTimeout(() => {
         const d = Math.hypot(x2 - x1, z2 - z1), v = prompt(`Those points are ${d.toFixed(1)} m apart in the model. What is the real distance in metres?`);
@@ -2886,6 +2887,36 @@ $('#cadCalib').addEventListener('click', () => {
         cad.p.scale *= real / d; cad.p.calibrated = true; buildCad(); saveCad();
         const msg = $('#cadMsg'); msg.className = 'status ok'; msg.textContent = `Scale calibrated: ${real} m. Now move and rotate the drawing to line it up.`;
       }, 30);
+    });
+  });
+});
+
+// ---- align the drawing to the aerial photo: two points on the drawing, then the same two points on the photo
+$('#cadAlign').addEventListener('click', () => {
+  if (!cad.data && !(cad.p.traced || []).length) return;
+  if (!site.mesh) { const msg = $('#cadMsg'); msg.className = 'status warn'; msg.textContent = 'Upload the aerial photo first (Site image), then use Align to photo.'; return; }
+  const marks = [], done = () => marks.forEach(m => scene.remove(m));
+  const mk = (x, z, col) => { const m = new THREE.Mesh(calibGeo, new THREE.MeshBasicMaterial({ color: col })); m.position.set(x, 2, z); scene.add(m); marks.push(m); };
+  site.p.opacity = Math.max(site.p.opacity, 0.9); placeSite(); renderSiteUI();
+  startPlace('Align 1/4: click a clear point on the DRAWING (for example a wharf corner)', true, (ax, az) => { mk(ax, az, 0xf0a93c);
+    startPlace('Align 2/4: click a second point on the DRAWING, far from the first', true, (bx, bz) => { mk(bx, bz, 0xf0a93c);
+      startPlace('Align 3/4: click where the FIRST point is on the PHOTO', true, (cx, cz) => { mk(cx, cz, 0x57b6c9);
+        startPlace('Align 4/4: click where the SECOND point is on the PHOTO', true, (dx, dz) => {
+          done();
+          const v1x = bx - ax, v1z = bz - az, v2x = dx - cx, v2z = dz - cz, l1 = Math.hypot(v1x, v1z), l2 = Math.hypot(v2x, v2z);
+          if (l1 < 1 || l2 < 1) return;
+          const k = l2 / l1, dt = Math.atan2(v2z, v2x) - Math.atan2(v1z, v1x), c = Math.cos(dt), s2 = Math.sin(dt);
+          // new placement: photo point C + rotate/scale(drawing origin - drawing point A)
+          const px = cad.p.x - ax, pz = cad.p.z - az;
+          cad.p.x = +(cx + k * (px * c - pz * s2)).toFixed(1); cad.p.z = +(cz + k * (px * s2 + pz * c)).toFixed(1);
+          cad.p.scale *= k; cad.p.rot = +((((cad.p.rot + dt * 180 / Math.PI) + 540) % 360) - 180).toFixed(2); cad.p.calibrated = true;
+          // traced outlines live in world coordinates: move them the same way
+          for (const t of cad.p.traced || []) t.pts = t.pts.map(([x, z]) => { const qx = x - ax, qz = z - az; return [+(cx + k * (qx * c - qz * s2)).toFixed(2), +(cz + k * (qx * s2 + qz * c)).toFixed(2)]; });
+          buildCad(); saveCad();
+          const msg = $('#cadMsg'); msg.className = 'status ok';
+          msg.textContent = `Drawing aligned to the photo (scaled ×${k.toFixed(3)}, turned ${(dt * 180 / Math.PI).toFixed(1)}°). Lower the photo opacity to compare them; differences show where the drawing and the site disagree.`;
+        });
+      });
     });
   });
 });
