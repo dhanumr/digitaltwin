@@ -4,7 +4,7 @@ An interactive 3D operations digital twin of a container terminal (Penang Port T
 
 ## Features
 
-- **Live 3D terminal** (three.js) with orbit controls and preset views: overview, quay, yard, gate, anchorage and plan.
+- **Live 3D terminal** (three.js) with orbit controls and preset views: overview, quay, yard, gate, anchorage and plan. Penang Port Terminal is laid out like the real site: an offshore wharf with the quay cranes, linked to the onshore yard by three causeways that the terminal trucks use. Other locations can choose this layout (*Offshore wharf* in the location form).
 - **Live KPIs** with sparklines: crane moves per hour, berth occupancy, yard utilisation, gate queue, truck turnaround and anchorage waiting.
 - **Berth plan Gantt** (-8 h to +40 h) and vessel line-up.
 - **Alerts** for crane faults, truck starvation, gate congestion, full yard blocks, long anchorage waits and offline antennas.
