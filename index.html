@@ -170,6 +170,11 @@ select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;
 .devlog div{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:4px 6px;border-radius:4px;background:var(--panel-2)}
 .devlog time{font-family:var(--mono);color:var(--muted)}
 
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cadt select,.cadt input{background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:3px 5px;color:var(--fg)}
+.cadt td.num{font-family:var(--mono);white-space:nowrap}
+.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+
 /* Locations */
 .locbar{display:flex;align-items:center;gap:6px}
 .locbar select{max-width:220px;padding:6px 8px}
@@ -260,13 +265,30 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
         <label><input type="checkbox" id="L_proj" checked> Live camera feeds in 3D</label>
         <label><input type="checkbox" id="L_ants" checked> Antennas</label>
         <label><input type="checkbox" id="L_status" checked> Device status markers</label>
+        <label><input type="checkbox" id="L_cad" checked> CAD model</label>
         <label><input type="checkbox" id="L_labels" checked> Labels</label>
       </div>
     </section>
     <section class="blk">
+      <h2>CAD drawing (3D site model)</h2>
+      <p class="note" id="cadHint">Upload the AutoCAD drawing of this location as DXF. Closed outlines become 3D buildings, yard blocks and paved areas by layer. DWG works too when the local server and the free ODA File Converter are installed.</p>
+      <div class="btnrow"><label class="btn" style="cursor:pointer">Upload DXF / DWG<input type="file" id="cadFile" accept=".dxf,.dwg" hidden></label><button class="btn danger" id="cadClear">Remove</button></div>
+      <p class="status" id="cadMsg"></p>
+      <div id="cadCtl" hidden>
+        <p class="note" id="cadInfo"></p>
+        <div class="btnrow"><button class="btn primary" id="cadLayers">Layers &amp; heights…</button><button class="btn" id="cadFit">Re-centre</button></div>
+        <div class="grid2"><label class="field">Drawing units<select id="cad_units"><option value="0">Auto (from file)</option><option value="6">Metres</option><option value="4">Millimetres</option><option value="5">Centimetres</option><option value="2">Feet</option><option value="1">Inches</option></select></label>
+        <label class="field" style="flex-direction:row;align-items:center;gap:6px;margin-top:16px"><input type="checkbox" id="cad_flip"> Mirror</label></div>
+        <div class="ctl"><label for="cad_scale">Scale</label><output id="cado_scale"></output><input type="range" id="cad_scale" min="0.5" max="2" step="0.005"></div>
+        <div class="ctl"><label for="cad_x">Move along quay</label><output id="cado_x"></output><input type="range" id="cad_x" min="-1500" max="1500" step="1"></div>
+        <div class="ctl"><label for="cad_z">Move inland</label><output id="cado_z"></output><input type="range" id="cad_z" min="-600" max="900" step="1"></div>
+        <div class="ctl"><label for="cad_rot">Rotate</label><output id="cado_rot"></output><input type="range" id="cad_rot" min="-180" max="180" step="0.25"></div>
+      </div>
+    </section>
+    <section class="blk">
       <h2>Site image</h2>
-      <p class="note" id="siteHint">Upload an aerial photo, drone shot or site plan of this location. It is laid on the ground under the 3D terminal so you can line the model up with the real site.</p>
-      <div class="btnrow"><label class="btn" style="cursor:pointer">Upload image<input type="file" id="siteFile" accept="image/*" hidden></label><button class="btn danger" id="siteClear">Remove</button></div>
+      <p class="note" id="siteHint">Upload an aerial photo, drone shot, site plan or PDF drawing (first page) of this location. It is laid on the ground under the 3D terminal so you can line the model up with the real site.</p>
+      <div class="btnrow"><label class="btn" style="cursor:pointer">Upload image<input type="file" id="siteFile" accept="image/*,.pdf,application/pdf" hidden></label><button class="btn danger" id="siteClear">Remove</button></div>
       <div id="siteCtl" hidden>
         <div class="ctl"><label for="s_opacity">Opacity</label><output id="so_opacity"></output><input type="range" id="s_opacity" min="0" max="1" step="0.05"></div>
         <div class="ctl"><label for="s_width">Image width</label><output id="so_width"></output><input type="range" id="s_width" min="100" max="4000" step="5"></div>
@@ -396,6 +418,15 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <button type="button" class="btn" id="locCancel">Cancel</button>
       <button type="submit" class="btn primary" id="locSave">Save and open</button>
     </div>
+  </form>
+</dialog>
+
+<dialog class="locdlg" id="cadDlg" style="width:min(640px,94vw)">
+  <form method="dialog">
+    <h3>CAD layers</h3>
+    <p class="note">Choose what each layer is. Closed outlines on building and yard layers are extruded to the height you set; quay layers become flat paved areas; other layers are drawn as lines.</p>
+    <div style="max-height:50vh;overflow:auto"><table class="list cadt"><thead><tr><th>Layer</th><th>Shapes</th><th>Type</th><th>Height (m)</th></tr></thead><tbody id="cadRows"></tbody></table></div>
+    <div class="actions"><button type="button" class="btn" id="cadDlgClose">Cancel</button><button type="button" class="btn primary" id="cadApply">Apply</button></div>
   </form>
 </dialog>
 
@@ -1389,13 +1420,13 @@ function flyToPoint(x, z, dist = 170) { const dir = cam.position.clone().sub(con
 cam.position.set(...VIEWS.overview[0]); controls.target.set(...VIEWS.overview[1]);
 
 /* ================= Layers ================= */
-const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, proj: true, ants: true, status: true, labels: true };
+const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, proj: true, ants: true, status: true, cad: true, labels: true };
 function applyLayers() {
   blockGfx.forEach(b => { b.im.visible = layers.containers; b.heat.visible = layers.heat; });
   vesselGfx.forEach(g => g.im.visible = layers.containers);
   [cabIM, chIM, ldIM].forEach(m => m.visible = layers.traffic);
   camGroup.visible = layers.cctv; camPoleGroup.visible = layers.cctv || layers.blind || !!placing || !!through; blindPts.visible = layers.blind;
-  projGroup.visible = layers.proj; antGroup.visible = layers.ants; statusGroup.visible = layers.status;
+  projGroup.visible = layers.proj; antGroup.visible = layers.ants; statusGroup.visible = layers.status; cad.group.visible = layers.cad;
   $('#covPill').hidden = !(layers.cctv || layers.blind);
 }
 Object.keys(layers).forEach(k => { const el = $('#L_' + k); el.checked = layers[k]; el.addEventListener('change', () => { layers[k] = el.checked; applyLayers(); }); });
@@ -2420,10 +2451,230 @@ $('#u_pw').addEventListener('click', async () => {
   catch (ex) { uMsg(ex.message, true); }
 });
 
+/* ================= AutoCAD drawings: DXF (or DWG via the local server) turned into a 3D model of the location ================= */
+// Minimal ASCII DXF reader: layers, units and the entities that describe site outlines
+function parseDxf(text) {
+  const L = text.split(/\r\n|\r|\n/), P = [];
+  for (let i = 0; i + 1 < L.length; i += 2) { const c = parseInt(L[i], 10); if (!isNaN(c)) P.push([c, L[i + 1].trim()]); }
+  if (!P.length || !P.some(([c, v]) => c === 0 && v === 'SECTION')) throw new Error('This is not a text (ASCII) DXF file. In AutoCAD use Save As > DXF (ASCII).');
+  let units = 0, section = null; const layerInfo = {}, ents = []; let inserts = 0, skipped = 0;
+  const readEnt = i => { const codes = []; let j = i + 1; while (j < P.length && P[j][0] !== 0) codes.push(P[j++]); return { codes, next: j }; };
+  const get = (codes, c, d) => { const f = codes.find(x => x[0] === c); return f ? f[1] : d; };
+  const num = (codes, c, d = 0) => +get(codes, c, d);
+  let i = 0;
+  while (i < P.length) {
+    const [c, v] = P[i];
+    if (c === 0 && v === 'SECTION') { section = (P[i + 1] || [])[1]; i += 2; continue; }
+    if (c === 0 && v === 'ENDSEC') { section = null; i++; continue; }
+    if (section === 'HEADER' && c === 9 && v === '$INSUNITS') { units = +(P[i + 1] || [0, 0])[1]; i += 2; continue; }
+    if (section === 'TABLES' && c === 0 && v === 'LAYER') { const { codes, next } = readEnt(i); const n = get(codes, 2); if (n) layerInfo[n] = { color: Math.abs(num(codes, 62, 7)) }; i = next; continue; }
+    if (section === 'ENTITIES' && c === 0) {
+      const type = v, { codes, next } = readEnt(i), layer = get(codes, 8, '0');
+      if (type === 'LINE') ents.push({ layer, pts: [[num(codes, 10), num(codes, 20)], [num(codes, 11), num(codes, 21)]], closed: false });
+      else if (type === 'LWPOLYLINE') {
+        const pts = []; let last = null;
+        for (const [cc, vv] of codes) { if (cc === 10) { last = [+vv, 0, 0]; pts.push(last); } else if (cc === 20 && last) last[1] = +vv; else if (cc === 42 && last) last[2] = +vv; }
+        ents.push({ layer, raw: pts, closed: (num(codes, 70) & 1) === 1 });
+      } else if (type === 'POLYLINE') {
+        const closed = (num(codes, 70) & 1) === 1, raw = []; let j = next;
+        while (j < P.length && !(P[j][0] === 0 && P[j][1] === 'SEQEND')) { if (P[j][0] === 0 && P[j][1] === 'VERTEX') { const r = readEnt(j); raw.push([num(r.codes, 10), num(r.codes, 20), num(r.codes, 42)]); j = r.next; } else j++; }
+        ents.push({ layer, raw, closed }); i = j + 1; continue;
+      } else if (type === 'CIRCLE' || type === 'ARC') {
+        const cx = num(codes, 10), cy = num(codes, 20), r = num(codes, 40);
+        let a0 = 0, a1 = Math.PI * 2; if (type === 'ARC') { a0 = num(codes, 50) * Math.PI / 180; a1 = num(codes, 51) * Math.PI / 180; if (a1 <= a0) a1 += Math.PI * 2; }
+        const n = Math.max(8, Math.ceil((a1 - a0) / (Math.PI / 24))), pts = [];
+        for (let k = 0; k <= n - (type === 'CIRCLE' ? 1 : 0); k++) { const a = a0 + (a1 - a0) * k / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+        ents.push({ layer, pts, closed: type === 'CIRCLE' });
+      } else if (type === 'INSERT') inserts++;
+      else if (!['TEXT', 'MTEXT', 'DIMENSION', 'ATTRIB', 'ATTDEF', 'POINT', 'VIEWPORT'].includes(type)) skipped++;
+      i = next; continue;
+    }
+    i++;
+  }
+  // expand polyline bulges (arcs) into points
+  for (const e of ents) if (e.raw) {
+    const pts = [], R = e.raw, n = R.length;
+    for (let k = 0; k < n; k++) {
+      const [x1, y1, b] = R[k]; pts.push([x1, y1]);
+      const nxt = k + 1 < n ? R[k + 1] : e.closed ? R[0] : null;
+      if (nxt && Math.abs(b) > 1e-9) pts.push(...bulgePts(x1, y1, nxt[0], nxt[1], b));
+    }
+    e.pts = pts; delete e.raw;
+  }
+  const layers = {};
+  for (const e of ents) { const l = layers[e.layer] || (layers[e.layer] = { n: 0, closed: 0, color: (layerInfo[e.layer] || {}).color || 7 }); l.n++; if (e.closed && e.pts.length > 2) l.closed++; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const e of ents) for (const [x, y] of e.pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (!ents.length) throw new Error('No lines, polylines, arcs or circles found in the drawing' + (inserts ? ` (it has ${inserts} block references; explode them in AutoCAD first)` : ''));
+  return { ents, layers, units, inserts, skipped, bbox: [x0, y0, x1, y1] };
+}
+function bulgePts(x1, y1, x2, y2, b) {
+  const th = 4 * Math.atan(b), dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy); if (!d) return [];
+  const r = d / (2 * Math.sin(th / 2)), h = r * Math.cos(th / 2), cx = (x1 + x2) / 2 - dy / d * h, cy = (y1 + y2) / 2 + dx / d * h;
+  const a1 = Math.atan2(y1 - cy, x1 - cx), n = Math.max(2, Math.ceil(Math.abs(th) / (Math.PI / 18))), out = [];
+  for (let k = 1; k < n; k++) { const a = a1 + th * k / n; out.push([cx + Math.abs(r) * Math.cos(a), cy + Math.abs(r) * Math.sin(a)]); }
+  return out;
+}
+
+const CAD_KEY = 'vai-twin.cad.' + LOC.id;
+const CAD_UNITS = { 1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1 };
+const CAD_TYPES = { building: 'Building (extrude)', yard: 'Yard block (extrude)', quay: 'Quay / paved area (flat)', road: 'Road / marking (lines)', wall: 'Fence / wall', lines: 'Lines only', ignore: 'Ignore' };
+const CAD_DEF_H = { building: 12, yard: 2.6, quay: 0, road: 0, wall: 2.4, lines: 0, ignore: 0 };
+const ACI = { 1: 0xe05050, 2: 0xe0d050, 3: 0x50c050, 4: 0x50c8d0, 5: 0x5070e0, 6: 0xc050c0, 7: 0xd8dcd8, 8: 0x7a7f80, 9: 0xb4b8b8 };
+function guessLayer(name) {
+  const n = name.toUpperCase();
+  if (/BLD|BUILD|BLDG|OFFICE|WARE|SHED|GATEHOUSE|ROOF|STRUCT/.test(n)) return 'building';
+  if (/YARD|STACK|BLOCK|CONT|RTG|REEFER/.test(n)) return 'yard';
+  if (/QUAY|WHARF|BERTH|APRON|PAVE|DECK|SLAB/.test(n)) return 'quay';
+  if (/ROAD|LANE|MARK|KERB|CURB|TRACK|RAIL|PARK/.test(n)) return 'road';
+  if (/FENCE|WALL|BARRIER|GATE/.test(n)) return 'wall';
+  if (/TEXT|DIM|ANNO|TITLE|GRID|HATCH|DEFPOINT|VIEWPORT/.test(n)) return 'ignore';
+  return 'lines';
+}
+const cad = { data: null, name: '', group: new THREE.Group(), p: { units: 0, scale: 1, x: 0, z: 175, rot: 0, mirror: false, map: {} } };
+scene.add(cad.group);
+try { Object.assign(cad.p, JSON.parse(store.get(CAD_KEY) || '{}')); } catch (e) {}
+function saveCad() { store.set(CAD_KEY, JSON.stringify(cad.p)); }
+const cadScale = () => (cad.p.units ? CAD_UNITS[cad.p.units] || 1 : CAD_UNITS[cad.data.units] || (Math.max(cad.data.bbox[2] - cad.data.bbox[0], cad.data.bbox[3] - cad.data.bbox[1]) > 5000 ? 0.001 : 1)) * cad.p.scale;
+function buildCad() {
+  const G = cad.group; G.children.slice().forEach(o => { G.remove(o); o.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); });
+  if (!cad.data) return;
+  const d = cad.data, s = cadScale(), [bx0, by0, bx1, by1] = d.bbox, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+  const rot = cad.p.rot * Math.PI / 180, cr = Math.cos(rot), sr = Math.sin(rot), fl = cad.p.mirror ? 1 : -1;   // drawing Y (north) -> world -z unless mirrored
+  const W = ([x, y]) => { const u = (x - cx) * s, v = (y - cy) * s * fl; return [cad.p.x + u * cr - v * sr, cad.p.z + u * sr + v * cr]; };   // drawing -> world (x, z)
+  const byLayer = {};
+  for (const e of d.ents) (byLayer[e.layer] || (byLayer[e.layer] = [])).push(e);
+  let shapes = 0;
+  for (const [layer, list] of Object.entries(byLayer)) {
+    const m = cad.p.map[layer] || (cad.p.map[layer] = { type: guessLayer(layer), h: CAD_DEF_H[guessLayer(layer)] });
+    if (m.type === 'ignore') continue;
+    const colr = m.type === 'building' ? 0xd3d6d2 : m.type === 'yard' ? 0xc9822c : m.type === 'quay' ? 0x8a9396 : ACI[d.layers[layer].color] || 0xd8dcd8;
+    const linePos = [], solid = [];
+    for (const e of list) {
+      const pts = e.pts.map(W);
+      const area = e.closed && pts.length > 2 && ['building', 'yard', 'quay'].includes(m.type);
+      if (area && shapes < 6000) { solid.push(pts); shapes++; }
+      else for (let k = 1; k < pts.length + (e.closed ? 1 : 0); k++) { const a = pts[k - 1], b = pts[k % pts.length]; linePos.push(a[0], 0, a[1], b[0], 0, b[1]); }
+    }
+    if (solid.length) {
+      const mat = new THREE.MeshStandardMaterial({ color: colr, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide, transparent: m.type === 'quay', opacity: m.type === 'quay' ? 0.85 : 1 });
+      for (const pts of solid) {
+        const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+        const h = Math.max(0, +m.h || 0);
+        const geo = h > 0.05 ? new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }) : new THREE.ShapeGeometry(shape);
+        const mesh = new THREE.Mesh(geo, mat); mesh.rotation.x = -Math.PI / 2; mesh.position.y = h > 0.05 ? 0.02 : 0.35;
+        mesh.castShadow = h > 0.05; mesh.receiveShadow = true; G.add(mesh);
+      }
+    }
+    if (linePos.length) {
+      const y = m.type === 'wall' ? Math.max(0.5, +m.h || 2.4) : 0.45;
+      if (m.type === 'wall') {   // a thin vertical ribbon along each segment
+        const geo = new THREE.BufferGeometry(), pos = [];
+        for (let k = 0; k < linePos.length; k += 6) { const [ax, , az, bx, , bz] = linePos.slice(k, k + 6); pos.push(ax, 0, az, bx, 0, bz, bx, y, bz, ax, 0, az, bx, y, bz, ax, y, az); }
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+        G.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colr, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })));
+      } else {
+        for (let k = 1; k < linePos.length; k += 3) linePos[k] = y;
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
+        G.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: m.type === 'road' ? 0xf0d778 : colr, transparent: true, opacity: 0.9 })));
+      }
+    }
+  }
+  G.visible = layers.cad;
+  renderCadUI();
+}
+async function loadCadText(text, name, fresh) {
+  const data = parseDxf(text);
+  cad.data = data; cad.name = name;
+  if (fresh) Object.assign(cad.p, { units: 0, scale: 1, x: 0, z: 175, rot: 0, mirror: false, map: {} });
+  for (const l of Object.keys(data.layers)) if (!cad.p.map[l]) { const t = guessLayer(l); cad.p.map[l] = { type: t, h: CAD_DEF_H[t] }; }
+  if (fresh) autoTurn();
+  buildCad();
+}
+// New drawing: turn it (in 90° steps) so its quay layer faces the water, like the built-in model
+function autoTurn() {
+  const d = cad.data, [x0, y0, x1, y1] = d.bbox, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  let sx = 0, sy = 0, n = 0;
+  for (const e of d.ents) if ((cad.p.map[e.layer] || {}).type === 'quay') for (const [x, y] of e.pts) { sx += x - cx; sy += y - cy; n++; }
+  if (!n || Math.hypot(sx, sy) < 1e-6) return;
+  const vx = sx / n, vz = -sy / n, ang = Math.atan2(vz, vx);            // where the quay sits after the default mapping
+  cad.p.rot = Math.round(((-Math.PI / 2 - ang) * 180 / Math.PI) / 90) * 90;
+  cad.p.rot = ((cad.p.rot + 540) % 360) - 180;
+}
+function renderCadUI() {
+  const has = !!cad.data; $('#cadCtl').hidden = !has; $('#cadHint').hidden = has;
+  if (!has) return;
+  const d = cad.data, s = cadScale(), w = (d.bbox[2] - d.bbox[0]) * s, h = (d.bbox[3] - d.bbox[1]) * s;
+  $('#cadInfo').textContent = `${cad.name} · ${d.ents.length.toLocaleString()} shapes on ${Object.keys(d.layers).length} layers · ${w.toFixed(0)} × ${h.toFixed(0)} m` + (d.inserts ? ` · ${d.inserts} block references not drawn (explode them in AutoCAD to include)` : '');
+  $('#cad_units').value = String(cad.p.units || 0); $('#cad_flip').checked = !!cad.p.mirror;
+  for (const k of ['scale', 'x', 'z', 'rot']) { $('#cad_' + k).value = cad.p[k]; $('#cado_' + k).textContent = k === 'scale' ? '×' + (+cad.p[k]).toFixed(2) : k === 'rot' ? cad.p[k] + '°' : cad.p[k] + ' m'; }
+}
+async function clearCad() { cad.data = null; buildCad(); await blobStore.del('cad:' + LOC.id); renderCadUI(); }
+
+// ---- file input: DXF directly, DWG through the local server
+$('#cadFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  const msg = $('#cadMsg'); msg.className = 'status'; msg.textContent = 'Reading ' + f.name + '…';
+  try {
+    let text, name = f.name;
+    if (/\.dwg$/i.test(f.name)) {
+      msg.textContent = 'Converting DWG to DXF on this computer…';
+      const r = await fetch('api/cad/convert', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name) }, body: f });
+      if (r.status === 404 || r.status === 405) throw new Error('DWG needs the local server (node server/proxy.js). Or save the drawing as DXF in AutoCAD.');
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Conversion failed (HTTP ' + r.status + ')'); }
+      text = await r.text(); name = f.name.replace(/\.dwg$/i, '.dxf');
+    } else if (/\.dxf$/i.test(f.name)) text = await f.text();
+    else throw new Error('Choose a .dxf file (or .dwg with the local server).');
+    await loadCadText(text, name, true);
+    await blobStore.set('cad:' + LOC.id, { name, text }); saveCad();
+    msg.className = 'status ok'; msg.textContent = 'Drawing loaded. Check the layer types and heights, then line it up with the site.';
+    flyTo(...VIEWS.plan); openCadLayers();
+  } catch (ex) { msg.className = 'status err'; msg.textContent = ex.message; }
+});
+$('#cadClear').addEventListener('click', () => { if (confirm('Remove the CAD drawing from this location?')) { clearCad(); $('#cadMsg').textContent = ''; } });
+for (const k of ['scale', 'x', 'z', 'rot']) $('#cad_' + k).addEventListener('input', e => { cad.p[k] = +e.target.value; renderCadUI(); clearTimeout(cad.t); cad.t = setTimeout(() => { buildCad(); saveCad(); }, 120); });
+$('#cad_units').addEventListener('change', e => { cad.p.units = +e.target.value; buildCad(); saveCad(); });
+$('#cad_flip').addEventListener('change', e => { cad.p.mirror = e.target.checked; buildCad(); saveCad(); });
+$('#cadFit').addEventListener('click', () => { cad.p.x = 0; cad.p.z = 175; cad.p.rot = 0; cad.p.scale = 1; buildCad(); saveCad(); flyTo(...VIEWS.plan); });
+
+// ---- layer mapping dialog
+const cadDlg = $('#cadDlg');
+function openCadLayers() {
+  if (!cad.data) return;
+  const rows = Object.entries(cad.data.layers).sort((a, b) => b[1].n - a[1].n);
+  $('#cadRows').innerHTML = rows.map(([name, l]) => { const m = cad.p.map[name]; return `<tr data-l="${esc(name)}"><td><span class="sw" style="background:#${(ACI[l.color] || 0xd8dcd8).toString(16).padStart(6, '0')}"></span>${esc(name)}</td><td class="num">${l.n}${l.closed ? ` <span class="muted">(${l.closed} closed)</span>` : ''}</td>
+    <td><select data-k="type">${Object.entries(CAD_TYPES).map(([k, v]) => `<option value="${k}"${k === m.type ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+    <td><input data-k="h" type="number" min="0" max="300" step="0.1" value="${m.h}" style="width:70px"></td></tr>`; }).join('');
+  cadDlg.showModal();
+}
+$('#cadLayers').addEventListener('click', openCadLayers);
+$('#cadRows').addEventListener('change', e => {
+  const tr = e.target.closest('tr'), m = cad.p.map[tr.dataset.l], k = e.target.dataset.k;
+  if (k === 'type') { m.type = e.target.value; if (!(+m.h) || m.h === CAD_DEF_H[m.type]) { m.h = CAD_DEF_H[m.type]; tr.querySelector('[data-k=h]').value = m.h; } }
+  else m.h = Math.max(0, +e.target.value || 0);
+});
+$('#cadApply').addEventListener('click', () => { buildCad(); saveCad(); cadDlg.close(); });
+$('#cadDlgClose').addEventListener('click', () => cadDlg.close());
+
+// ---- restore this location's drawing
+setTimeout(async () => { const c = await blobStore.get('cad:' + LOC.id); if (c && c.text) { try { await loadCadText(c.text, c.name); } catch (e) {} } renderCadUI(); }, 0);
+
+// ---- PDF drawings as a flat underlay: render page 1 and use it as the site image
+let pdfLib = null;
+function loadPdfJs() { return pdfLib || (pdfLib = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'; s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'; res(window.pdfjsLib); }; s.onerror = () => rej(new Error('Could not load the PDF reader')); document.head.appendChild(s); })); }
+async function pdfToImage(file) {
+  const lib = await loadPdfJs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise, page = await doc.getPage(1);
+  const v1 = page.getViewport({ scale: 1 }), k = Math.min(4, 4096 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: k });
+  const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+  await page.render({ canvasContext: g, viewport: vp }).promise;
+  return new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('Could not render the PDF')), 'image/png'));
+}
+
 /* ================= Site image controls ================= */
 $('#siteFile').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return; e.target.value = '';
-  try { const b = await shrinkImage(f, 4096); await blobStore.set('site:' + LOC.id, b); await setSiteBlob(b); site.p.fromCapture = false; saveSite(); flyTo(...VIEWS.plan); }
+  try { const b = await shrinkImage(/\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? await pdfToImage(f) : f, 4096); await blobStore.set('site:' + LOC.id, b); await setSiteBlob(b); site.p.fromCapture = false; saveSite(); flyTo(...VIEWS.plan); }
   catch (err) { alert('That image could not be used: ' + err.message); }
 });
 $('#siteClear').addEventListener('click', clearSite);

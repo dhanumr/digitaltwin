@@ -12,7 +12,8 @@ An interactive 3D operations digital twin of a container terminal (Penang Port T
 - **Disruption scenarios**: vessel bunching, two crane breakdowns, a 4 h gate surge.
 - **CCTV planning**: place bullet, panoramic or fisheye cameras and see coverage and blind spots.
 - **Multiple locations**: switch terminals from the Location menu, or use **+ Add location** to create one with its own layout (berths, quay cranes, yard block columns and rows, gate lanes, truck fleet). Each location runs its own twin.
-- **Site image**: upload an aerial photo, drone shot or site plan for a location (left panel, *Site image*). It is laid under the 3D terminal; use opacity, width, move and rotate to line it up.
+- **AutoCAD drawings → 3D**: upload a location's DXF (left panel, *CAD drawing*). Closed outlines are extruded by layer: buildings, yard blocks and walls get heights, quay/paved layers become flat areas, roads and other layers are drawn as lines. *Layers & heights…* sets each layer's type and height (guessed from layer names such as BLDG, YARD, QUAY, ROAD, FENCE). Units come from the drawing (or set them), and scale, move, rotate and mirror line it up with the site; a new drawing is turned so its quay layer faces the water. DWG files are converted to DXF on your computer when the free ODA File Converter is installed and the app runs through the local server. Try `samples/sample-terminal.dxf`.
+- **Site image**: upload an aerial photo, drone shot, site plan or a PDF drawing (its first page) for a location (left panel, *Site image*). It is laid under the 3D terminal; use opacity, width, move and rotate to line it up.
 - **Real camera images in 3D**: click a camera, pick a *Live feed* source, then calibrate heading, mounting height, tilt and lens FOV. *View through camera* shows the model from the camera with the real image on top so you can line them up. Once calibrated, the image is projected onto the 3D ground.
   Sources: uploaded image, snapshot URL (polled), MJPEG URL, HLS (.m3u8), video URL, **Dahua snapshot** and **Dahua live video** (through the local proxy and go2rtc).
 - **Devices tab**: add, edit, move and remove cameras and antennas for the selected location. A Dahua camera needs its IP, login and channel (optionally live video through go2rtc); a Mimosa radio needs its IP and SNMP community. Click the map to place the device, then calibrate it from the Inspect tab. Devices can also be added to another location; they appear in the middle of that site until moved.
@@ -31,6 +32,13 @@ node server/proxy.js
 ```
 
 Then open http://localhost:8080. Without device integration you can also just open `index.html` or serve the folder with any static server. An internet connection is needed to load three.js and the fonts from their CDNs.
+
+## AutoCAD drawings
+
+- **DXF** (recommended): in AutoCAD use *Save As > AutoCAD DXF* (ASCII). Lines, polylines (including arcs), arcs and circles are read. Block references (INSERT) are skipped, so *Explode* blocks you want to see, and close outlines (`PEDIT > Close`) so they can be extruded.
+- **DWG**: install the free **ODA File Converter** from the Open Design Alliance website. The local server finds it in `C:\Program Files\ODA\...` automatically, or set `"odaConverter": "C:\path\to\ODAFileConverter.exe"` in `server/config.json`. The DWG is converted on your computer and never uploaded anywhere.
+- **PDF / PNG / JPG** exports of drawings: upload them as the *Site image* to use as a flat underlay.
+- The drawing, its layer settings and alignment are saved per location in this browser.
 
 ## Device health (is everything connected?)
 
