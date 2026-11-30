@@ -147,6 +147,19 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;text-align:right;font-family:var(
 .bar i{display:block;height:100%}
 select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:5px 6px}
 
+/* Locations */
+.locbar{display:flex;align-items:center;gap:6px}
+.locbar select{max-width:220px;padding:6px 8px}
+dialog.locdlg{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:0;width:min(440px,92vw)}
+dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
+.locdlg form{padding:18px;display:flex;flex-direction:column;gap:12px}
+.locdlg h3{font-family:var(--display);font-size:22px;font-weight:600;margin:0}
+.locdlg .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.locdlg label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.locdlg input{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:7px 8px;color:var(--fg)}
+.locdlg .actions{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.locdlg .actions .spacer{margin-right:auto}
+
 @media (max-width:1100px){ #app{grid-template-columns:260px minmax(0,1fr) 330px} }
 @media (max-width:920px){
   body{overflow:auto}
@@ -162,7 +175,13 @@ select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;
   <header class="top">
     <div class="brand">
       <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="6" fill="none" stroke="#f0a93c" stroke-width="1.5"/><path d="M9 27V9h3v18M22 27V9h3v18M7 11h22M18 11v7M15.5 18h5v3h-5z" stroke="#f0a93c" stroke-width="1.6" fill="none"/></svg>
-      <div><b>VAI-TWIN<span class="sim-tag">SIMULATED</span></b><span>Penang Port Terminal · operations digital twin · 3 berths · 12 quay cranes · 28 yard blocks</span></div>
+      <div><b>VAI-TWIN<span class="sim-tag">SIMULATED</span></b><span id="siteSub">Penang Port Terminal · operations digital twin</span></div>
+    </div>
+    <div class="locbar">
+      <label for="locSel" class="muted">Location</label>
+      <select id="locSel" aria-label="Terminal location"></select>
+      <button class="btn" id="locAdd" title="Add a new terminal location">+ Add location</button>
+      <button class="btn" id="locEdit" title="Edit or remove this location">Edit</button>
     </div>
     <div class="clock" id="clock" aria-live="off">—</div>
     <div class="seg" role="group" aria-label="Simulation speed" id="speed">
@@ -284,6 +303,27 @@ select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;
   </aside>
 </div>
 
+<dialog class="locdlg" id="locDlg">
+  <form method="dialog" id="locForm">
+    <h3 id="locDlgTitle">Add location</h3>
+    <p class="note">Each location runs its own simulated twin. The layout below sets how the 3D terminal is built. Locations are saved in this browser.</p>
+    <label>Terminal name<input id="f_name" required maxlength="60" placeholder="e.g. North Butterworth Container Terminal"></label>
+    <div class="grid">
+      <label>Berths (1–6)<input id="f_berths" type="number" min="1" max="6" required></label>
+      <label>Quay cranes (2–24)<input id="f_cranes" type="number" min="2" max="24" required></label>
+      <label>Yard block columns (3–12)<input id="f_yardCols" type="number" min="3" max="12" required></label>
+      <label>Yard block rows (1–4)<input id="f_yardRows" type="number" min="1" max="4" required></label>
+      <label>Gate lanes (2–10)<input id="f_gateLanes" type="number" min="2" max="10" required></label>
+      <label>Terminal trucks (10–60)<input id="f_trucks" type="number" min="10" max="60" required></label>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger spacer" id="locDelete">Remove location</button>
+      <button type="button" class="btn" id="locCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="locSave">Save and open</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script>
@@ -295,20 +335,42 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = k => k * k * (3 - 2 * k);
 
+/* ================= Locations (saved in this browser; each one is its own simulated twin) ================= */
+const DEFAULT_LOCS = [{ id: 'penang', name: 'Penang Port Terminal', berths: 3, cranes: 12, yardCols: 7, yardRows: 4, gateLanes: 10, trucks: 34 }];
+const LOC_KEY = 'vai-twin.locations', ACTIVE_KEY = 'vai-twin.active';
+const store = {
+  get(k) { try { const v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} try { return JSON.parse(window.name || '{}')[k] ?? null; } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} try { const o = JSON.parse(window.name || '{}'); o[k] = v; window.name = JSON.stringify(o); } catch (e) { window.name = JSON.stringify({ [k]: v }); } },
+};
+const LIMITS = { berths: [1, 6], cranes: [2, 24], yardCols: [3, 12], yardRows: [1, 4], gateLanes: [2, 10], trucks: [10, 60] };
+function cleanLoc(l) {
+  const o = { id: String(l.id || ('loc' + Date.now().toString(36))), name: String(l.name || 'Untitled terminal').slice(0, 60) };
+  for (const k in LIMITS) o[k] = clamp(Math.round(+l[k] || DEFAULT_LOCS[0][k]), ...LIMITS[k]);
+  return o;
+}
+function loadLocs() { try { const a = JSON.parse(store.get(LOC_KEY)); if (Array.isArray(a) && a.length) return a.map(cleanLoc); } catch (e) {} return DEFAULT_LOCS.map(cleanLoc); }
+function saveLocs(a) { store.set(LOC_KEY, JSON.stringify(a)); }
+const LOCS = loadLocs();
+const LOC = LOCS.find(l => l.id === store.get(ACTIVE_KEY)) || LOCS[0];
+const hashSeed = s => { let h = 20261130; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h | 0; };
+
 /* ================= Terminal layout (metres; x along quay, z inland, water z<0) ================= */
-const BERTHS = [{ id: 'B1', x: -333, len: 330 }, { id: 'B2', x: 0, len: 330 }, { id: 'B3', x: 333, len: 330 }];
+const BERTHS = Array.from({ length: LOC.berths }, (_, i) => ({ id: 'B' + (i + 1), x: (i - (LOC.berths - 1) / 2) * 333, len: 330 }));
 const QUAY_LANE_Z = 16, MAIN_Z = 62, NORTH_Z = 272, GATE_Z = 318;
 const COL_PITCH = 135, BLK_LEN = 110, BLK_DEP = 20;
 const BAYS = 8, ROWS = 7, TIERS = 5, BLK_CAP = BAYS * ROWS * TIERS;
-const BLOCK_X = Array.from({ length: 7 }, (_, i) => -405 + i * COL_PITCH);
-const BLOCK_Z = [95, 145, 195, 245];
-const CORRIDORS = [-482, ...BLOCK_X.slice(0, 6).map(x => x + COL_PITCH / 2), 482];
+const HALF = Math.max(520, LOC.berths * 333 / 2 + 10, LOC.yardCols * COL_PITCH / 2 + 60);   // half-width of the paved terminal
+const SCALE = HALF / 520;
+const BLOCK_X = Array.from({ length: LOC.yardCols }, (_, i) => (i - (LOC.yardCols - 1) / 2) * COL_PITCH);
+const BLOCK_Z = [95, 145, 195, 245].slice(0, LOC.yardRows);
+const CORRIDORS = [-(HALF - 38), ...BLOCK_X.slice(0, -1).map(x => x + COL_PITCH / 2), HALF - 38];
 const nearG = x => CORRIDORS.reduce((a, g) => Math.abs(g - x) < Math.abs(a - x) ? g : a, CORRIDORS[0]);
+const GATE_LANES = LOC.gateLanes;
 const GATE_LANE_X = i => 110 + i * 13;
 const POOL_SPOT = i => ({ x: -462 + (i % 15) * 9, z: 288 + Math.floor(i / 15) * 9 });
 const VESSEL_NAMES = ['Meridian Star', 'Selat Pioneer', 'Andaman Crest', 'Kestrel Bay', 'Orient Halcyon', 'Coral Vantage', 'Lumen Trader', 'Pacific Ardent', 'Northern Lyra', 'Sunda Express', 'Teak Horizon', 'Monsoon Spirit', 'Azure Harbinger', 'Celadon Wave', 'Iron Heron', 'Bayan Voyager', 'Jade Corsair', 'Straits Endeavour', 'Silver Kingfisher', 'Gulf Sentinel'];
 const SERVICES = ['AEX2', 'IAX', 'FEX4', 'CIX', 'SEA3', 'ME1', 'AUS2', 'RSX'];
-const DEFAULT_P = { trucks: 34, cranesPerVessel: 4, craneRate: 28, arrivalHrs: 9, gateLanes: 4, gateDemand: 1 };
+const DEFAULT_P = { trucks: LOC.trucks, cranesPerVessel: 4, craneRate: 28, arrivalHrs: 9, gateLanes: Math.min(4, GATE_LANES), gateDemand: 1 };
 const P = { ...DEFAULT_P };
 
 /* ================= Simulation core (pure data, so it can be cloned for forecasts) ================= */
@@ -318,7 +380,8 @@ function makeSim(seed, startT) {
   const S = { t: startT, seed, vid: 0, tid: 0, xid: 0, lastEta: startT - 6 * 3600, berths: BERTHS.map(b => ({ id: b.id, x: b.x, len: b.len, vessel: null })),
     vessels: [], cranes: [], trucks: [], blocks: [], gate: { queue: [], lanes: new Array(10).fill(-1e9), visits: [], acc: 0, surgeUntil: -1e9 },
     moveLog: [], turnLog: [], waitLog: [], hist: [], nextSample: startT, nextAlert: startT, alerts: {}, alertLog: [], movesToday: 0, day: Math.floor(startT / 86400), totalMoves: 0 };
-  for (let i = 0; i < 12; i++) S.cranes.push({ id: 'QC' + String(i + 1).padStart(2, '0'), x: -470 + i * 85.5, targetX: -470 + i * 85.5, status: 'idle', vessel: null, busy: false, busyStart: 0, busyUntil: 0, truck: null, moveType: null, starve: 0, faultUntil: 0, moves: 0, faultWhy: '' });
+  const nC = LOC.cranes, cx0 = -(HALF - 50), cdx = 2 * (HALF - 50) / Math.max(1, nC - 1);
+  for (let i = 0; i < nC; i++) S.cranes.push({ id: 'QC' + String(i + 1).padStart(2, '0'), x: cx0 + i * cdx, targetX: cx0 + i * cdx, status: 'idle', vessel: null, busy: false, busyStart: 0, busyUntil: 0, truck: null, moveType: null, starve: 0, faultUntil: 0, moves: 0, faultWhy: '' });
   BLOCK_Z.forEach((cz, r) => BLOCK_X.forEach((cx, c) => S.blocks.push({ id: 'ABCD'[r] + (c + 1), cx, cz, az: cz - 16, fill: Math.round(BLK_CAP * (0.6 + rng(S) * 0.3)) })));
   syncFleet(S, P);
   return S;
@@ -623,7 +686,7 @@ function fmtDay(t) { const d = new Date(EPOCH + t * 1000); return `${DAYS[d.getU
 function fmtDT(t) { return `${fmtDay(t).replace(/^\w+ /, '')} ${fmtTime(t)}`; }
 
 /* ================= Boot the simulation with a warm-up so history and berths are realistic ================= */
-const Sim = makeSim(20261130, -20 * 3600);
+const Sim = makeSim(LOC.id === 'penang' ? 20261130 : hashSeed(LOC.id), -20 * 3600);
 spawnSchedule(Sim, P);
 function warmup() { while (Sim.t < 6 * 3600) step(Sim, P, 2); Sim.alertLog = Sim.alertLog.slice(0, 6); }
 
@@ -641,7 +704,7 @@ function forecast(params, hours = 24) {
       peakQ = Math.max(peakQ, S.gate.queue.length); yardPeak = Math.max(yardPeak, yardUtil(S));
       for (const x of S.turnLog) if (x.t > lastTurn) { turnSum += x.m; turnN++; lastTurn = x.t; }
       const crew = S.cranes.filter(c => c.vessel); starve += crew.length ? crew.reduce((a, c) => a + c.starve, 0) / crew.length : 0;
-      occ += S.berths.filter(b => b.vessel).length / 3;
+      occ += S.berths.filter(b => b.vessel).length / S.berths.length;
     }
   }
   const samples = n / 12; const waits = S.waitLog.slice(w0);
@@ -655,16 +718,16 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding;
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x0e1a20, 900, 3200);
+scene.fog = new THREE.Fog(0x0e1a20, 900 * SCALE, 3200 * SCALE);
 const cam = new THREE.PerspectiveCamera(42, 1, 2, 8000);
 const controls = new THREE.OrbitControls(cam, canvas);
-controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 40; controls.maxDistance = 2600;
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 40; controls.maxDistance = 2600 * SCALE;
 controls.screenSpacePanning = false;
 
 const hemi = new THREE.HemisphereLight(0xbfd8e6, 0x2a2a22, 0.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 1.2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -620, right: 620, top: 520, bottom: -520, near: 10, far: 2600 });
+Object.assign(sun.shadow.camera, { left: -(HALF + 100), right: HALF + 100, top: 520, bottom: -520, near: 10, far: 2600 * SCALE });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target); sun.target.position.set(0, 0, 120);
 
@@ -677,16 +740,16 @@ water.rotation.x = -Math.PI / 2; water.position.y = -2.2; water.receiveShadow = 
 
 // land with a painted plan texture
 function landTexture() {
-  const W = 2080, H = 720, s = 2; // 0.5 m per px; covers x -520..520, z -5..355
+  const W = Math.round(HALF * 4), H = 720, s = 2; // 0.5 m per px; covers x -HALF..HALF, z -5..355
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
-  const X = x => (x + 520) * s, Z = z => (z + 5) * s;
+  const X = x => (x + HALF) * s, Z = z => (z + 5) * s;
   g.fillStyle = '#3a4246'; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.025})`; g.fillRect(Math.random() * W, Math.random() * H, 3, 3); }
   g.fillStyle = '#727b7e'; g.fillRect(0, Z(-5), W, Z(46) - Z(-5));              // concrete apron
   g.fillStyle = '#2c3336'; g.fillRect(0, Z(0), W, 4);
   g.strokeStyle = '#9aa1a3'; g.lineWidth = 3; [3, 30].forEach(z => { g.beginPath(); g.moveTo(0, Z(z)); g.lineTo(W, Z(z)); g.stroke(); }); // crane rails
   g.setLineDash([24, 18]); g.strokeStyle = 'rgba(240,215,120,.7)'; g.lineWidth = 2;
-  [QUAY_LANE_Z - 5, QUAY_LANE_Z + 5, MAIN_Z, NORTH_Z].forEach(z => { g.beginPath(); g.moveTo(X(-505), Z(z)); g.lineTo(X(505), Z(z)); g.stroke(); });
+  [QUAY_LANE_Z - 5, QUAY_LANE_Z + 5, MAIN_Z, NORTH_Z].forEach(z => { g.beginPath(); g.moveTo(X(-(HALF - 15)), Z(z)); g.lineTo(X(HALF - 15), Z(z)); g.stroke(); });
   CORRIDORS.forEach(x => { g.beginPath(); g.moveTo(X(x), Z(MAIN_Z)); g.lineTo(X(x), Z(NORTH_Z)); g.stroke(); });
   g.setLineDash([]);
   g.fillStyle = '#e8e2c8'; g.font = 'bold 40px "Barlow Condensed", Arial Narrow, sans-serif'; g.textAlign = 'center';
@@ -702,21 +765,22 @@ function landTexture() {
   g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5;
   for (let i = 0; i < 60; i++) { const p = POOL_SPOT(i); g.strokeRect(X(p.x - 3.5), Z(p.z - 4), 7 * s, 8 * s); }
   // gate lanes
-  for (let i = 0; i < 10; i++) { g.fillStyle = '#596265'; g.fillRect(X(GATE_LANE_X(i) - 4.5), Z(285), 9 * s, Z(355) - Z(285)); }
+  for (let i = 0; i < GATE_LANES; i++) { g.fillStyle = '#596265'; g.fillRect(X(GATE_LANE_X(i) - 4.5), Z(285), 9 * s, Z(355) - Z(285)); }
   g.fillStyle = '#e8e2c8'; g.font = 'bold 28px "Barlow Condensed", Arial Narrow, sans-serif'; g.fillText('IN-GATE', X(170), Z(282));
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); tex.encoding = THREE.sRGBEncoding;
   return tex;
 }
-const land = new THREE.Mesh(box(1040, 6, 360), [M(0x2d3437), M(0x2d3437), new THREE.MeshStandardMaterial({ map: landTexture(), roughness: 0.92 }), M(0x2d3437), M(0x23292c), M(0x23292c)]);
+const land = new THREE.Mesh(box(HALF * 2, 6, 360), [M(0x2d3437), M(0x2d3437), new THREE.MeshStandardMaterial({ map: landTexture(), roughness: 0.92 }), M(0x2d3437), M(0x23292c), M(0x23292c)]);
 land.position.set(0, -3, 175); land.receiveShadow = true; scene.add(land);
 // outside road + hinterland
-const hinter = new THREE.Mesh(new THREE.PlaneGeometry(3200, 900), M(0x2a3a2e, { roughness: 1 })); hinter.rotation.x = -Math.PI / 2; hinter.position.set(0, -0.6, 805); scene.add(hinter);
-const road = new THREE.Mesh(new THREE.PlaneGeometry(3200, 24), M(0x343a3d)); road.rotation.x = -Math.PI / 2; road.position.set(0, -0.4, 372); scene.add(road);
-const fence = new THREE.Mesh(box(1040, 2.4, 0.4), M(0x9aa3a6, { transparent: true, opacity: 0.5 })); fence.position.set(0, 1.2, 355); scene.add(fence);
+const hinter = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(3200, HALF * 2 + 1200), 900), M(0x2a3a2e, { roughness: 1 })); hinter.rotation.x = -Math.PI / 2; hinter.position.set(0, -0.6, 805); scene.add(hinter);
+const road = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(3200, HALF * 2 + 1200), 24), M(0x343a3d)); road.rotation.x = -Math.PI / 2; road.position.set(0, -0.4, 372); scene.add(road);
+const fence = new THREE.Mesh(box(HALF * 2, 2.4, 0.4), M(0x9aa3a6, { transparent: true, opacity: 0.5 })); fence.position.set(0, 1.2, 355); scene.add(fence);
 
 // fender line & bollards
-const fenders = new THREE.InstancedMesh(box(2, 3, 1.4), M(0x111111), 110);
-for (let i = 0; i < 110; i++) { const o = new THREE.Object3D(); o.position.set(-510 + i * 9.4, -2, -5.6); o.updateMatrix(); fenders.setMatrixAt(i, o.matrix); } scene.add(fenders);
+const NF = Math.floor((HALF * 2 - 20) / 9.4) + 1;
+const fenders = new THREE.InstancedMesh(box(2, 3, 1.4), M(0x111111), NF);
+for (let i = 0; i < NF; i++) { const o = new THREE.Object3D(); o.position.set(-(HALF - 10) + i * 9.4, -2, -5.6); o.updateMatrix(); fenders.setMatrixAt(i, o.matrix); } scene.add(fenders);
 
 // buildings
 function building(w, h, d, x, z, col = 0xc9cdc8) { const m = new THREE.Mesh(box(w, h, d), M(col)); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; }
@@ -725,15 +789,15 @@ building(90, 14, 34, 380, 312, 0xb9bdb6);
 building(36, 9, 18, 40, 315, 0xd9d3c4);
 const canopy = building(140, 1.5, 22, 168, 330, 0xe6e9ea); canopy.position.y = 8;
 for (let i = 0; i < 11; i++) { const p = building(0.8, 8, 0.8, 104 + i * 13, 320); const q = p.clone(); q.position.z = 340; scene.add(q); }
-const booths = new THREE.InstancedMesh(box(2.2, 3, 3), M(0x3d6a7d), 10);
-for (let i = 0; i < 10; i++) { const o = new THREE.Object3D(); o.position.set(GATE_LANE_X(i) + 5.5, 1.5, 330); o.updateMatrix(); booths.setMatrixAt(i, o.matrix); } scene.add(booths);
+const booths = new THREE.InstancedMesh(box(2.2, 3, 3), M(0x3d6a7d), GATE_LANES);
+for (let i = 0; i < GATE_LANES; i++) { const o = new THREE.Object3D(); o.position.set(GATE_LANE_X(i) + 5.5, 1.5, 330); o.updateMatrix(); booths.setMatrixAt(i, o.matrix); } scene.add(booths);
 
 // light masts
 const lampMat = new THREE.MeshStandardMaterial({ color: 0x332211, emissive: 0xffb347, emissiveIntensity: 0.1 });
 const mastGeo = new THREE.CylinderGeometry(0.45, 0.7, 34, 6), headGeo = box(5, 1.2, 5);
 const mastPos = [];
 CORRIDORS.forEach(x => [MAIN_Z + 2, 170, NORTH_Z - 2].forEach(z => mastPos.push([x + 3, z])));
-for (let i = -4; i <= 4; i++) mastPos.push([i * 115, 44]);
+{ const k = Math.floor((HALF - 60) / 115); for (let i = -k; i <= k; i++) mastPos.push([i * 115, 44]); }
 for (const [x, z] of mastPos) { const m = new THREE.Mesh(mastGeo, M(0x8d9496)); m.position.set(x, 17, z); scene.add(m); const h = new THREE.Mesh(headGeo, lampMat); h.position.set(x, 34.5, z); scene.add(h); }
 const lampGlow = new THREE.InstancedMesh(new THREE.CircleGeometry(24, 24), new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), mastPos.length);
 mastPos.forEach(([x, z], i) => { const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.15, z); o.updateMatrix(); lampGlow.setMatrixAt(i, o.matrix); }); scene.add(lampGlow);
@@ -855,13 +919,13 @@ function buildCamGfx(c) {
 }
 function removeCam(id) { const i = cams.findIndex(c => c.id === id); if (i < 0) return; const c = cams[i]; camGroup.remove(c.gfx.cone); camPoleGroup.remove(c.gfx.pole); cams.splice(i, 1); scheduleCoverage(); }
 // starting layout: apron panoramics, yard intersections, gate bullets
-for (let i = 0; i < 8; i++) addCam('PAN', -437 + i * 125, 48, -90);
+{ const n = Math.round((HALF * 2 - 166) / 125) + 1; for (let i = 0; i < n; i++) addCam('PAN', -(HALF - 83) + i * 125, 48, -90); }
 CORRIDORS.slice(1, 7).forEach((x, i) => addCam('FSH', x, i % 2 ? 120 : 220, 0));
 CORRIDORS.slice(1, 7).forEach((x, i) => addCam('BUL', x, MAIN_Z + 4, 90 + (i % 2 ? 12 : -12)));
 [[-300, NORTH_Z + 3, 0], [300, NORTH_Z + 3, 180], [60, 300, -20]].forEach(([x, z, y]) => addCam('BUL', x, z, y));
 addCam('BUL', 300, 345, 180); addCam('PAN', 40, 340, -90);
 // coverage sampling over the paved terminal
-const COV_PTS = []; for (let x = -505; x <= 505; x += 6) for (let z = 2; z <= 350; z += 6) COV_PTS.push([x, z]);
+const COV_PTS = []; for (let x = -(HALF - 15); x <= HALF - 15; x += 6) for (let z = 2; z <= 350; z += 6) COV_PTS.push([x, z]);
 const blindGeo = new THREE.BufferGeometry(); const blindPos = new Float32Array(COV_PTS.length * 3); blindGeo.setAttribute('position', new THREE.BufferAttribute(blindPos, 3));
 const blindPts = new THREE.Points(blindGeo, new THREE.PointsMaterial({ color: 0xef6161, size: 3.2, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false })); blindPts.visible = false; scene.add(blindPts);
 let coverage = { pct: 0, multi: 0, perCam: {} };
@@ -900,12 +964,12 @@ function placeLabel(el, x, y, z, show) {
 
 /* ================= Camera views ================= */
 const VIEWS = {
-  overview: [[-560, 430, -560], [0, 0, 130]],
+  overview: [[-560 * SCALE, 430 * SCALE, -560 * SCALE], [0, 0, 130]],
   quay: [[-120, 95, -230], [30, 15, 10]],
   yard: [[260, 240, -10], [0, 0, 175]],
   gate: [[360, 120, 470], [170, 0, 315]],
   anchor: [[-300, 260, -150], [0, 0, -520]],
-  plan: [[0, 1150, 60], [0, 0, 175]],
+  plan: [[0, 1150 * SCALE, 60], [0, 0, 175]],
 };
 let tween = null;
 function flyTo(pos, tgt, dur = 1.3) { tween = { p0: cam.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...pos), t1: new THREE.Vector3(...tgt), k: 0, dur }; }
@@ -1031,7 +1095,7 @@ function syncScene(rt) {
     putTruck(x, z, yaw, tr.loaded, false);
   }
   const G = Sim.gate;
-  G.queue.forEach((q, k) => { if (k < 70) putTruck(GATE_LANE_X(9) + 30 + (k >> 1) * 17, 365 + (k & 1) * 6, Math.PI, k % 3 === 0, true); });
+  G.queue.forEach((q, k) => { if (k < 70) putTruck(GATE_LANE_X(GATE_LANES - 1) + 30 + (k >> 1) * 17, 365 + (k & 1) * 6, Math.PI, k % 3 === 0, true); });
   for (const x of G.visits) {
     if (x.state === 'in' || x.state === 'out') {
       if (t < x.t0) { putTruck(GATE_LANE_X(x.lane), 333, -Math.PI / 2, !x.pick, true); continue; }
@@ -1125,7 +1189,7 @@ function renderInspector(force) {
       <div class="btnrow"><button class="btn danger" data-act="rmcam">Remove camera</button></div>`;
   } else if (sel.kind === 'gate') {
     const m = metrics(Sim);
-    h = `<div><h3>In-gate complex</h3><div class="sub">${P.gateLanes} of 10 lanes open · OCR + RFID</div></div>
+    h = `<div><h3>In-gate complex</h3><div class="sub">${P.gateLanes} of ${GATE_LANES} lanes open · OCR + RFID</div></div>
       <dl class="kv"><dt>Queue outside</dt><dd>${Sim.gate.queue.length} trucks</dd><dt>External trucks inside</dt><dd>${Sim.gate.visits.length}</dd><dt>Avg turnaround (1 h)</dt><dd>${m.turn.toFixed(0)} min</dd></dl>`;
   }
   const active = document.activeElement && document.activeElement.id === 'camYaw';
@@ -1154,7 +1218,7 @@ canvas.addEventListener('pointerup', e => {
   const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
   ray.setFromCamera(mouse, cam);
   if (placing) {
-    const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && Math.abs(p.x) < 515 && p.z > -2 && p.z < 352) {
+    const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && Math.abs(p.x) < HALF - 5 && p.z > -2 && p.z < 352) {
       const type = $('#camType').value; const yaw = Math.atan2(175 - p.z, -p.x) * 180 / Math.PI;
       const c = addCam(type, p.x, p.z, type === 'PAN' ? Math.round(yaw / 15) * 15 : yaw); stopPlacing(); scheduleCoverage(); applyLayers(); setTimeout(() => select({ kind: 'cam', id: c.id }), 80);
     }
@@ -1191,8 +1255,8 @@ const css = getComputedStyle(document.documentElement);
 const tok = n => css.getPropertyValue(n).trim();
 const KPI = [
   { k: 'gmph', lab: 'Crane productivity', unit: 'mph', fmt: v => v.toFixed(1), sub: m => `${m.movesHr} moves last hour`, st: v => v < 18 ? 'crit' : v < 23 ? 'warn' : '' },
-  { k: 'occ', lab: 'Berth occupancy', unit: '%', fmt: v => Math.round(v * 100), sub: m => `${Math.round(m.occ * 3)} of 3 berths`, st: () => '' },
-  { k: 'yard', lab: 'Yard utilisation', unit: '%', fmt: v => (v * 100).toFixed(1), sub: () => `${BLK_CAP * 28} slot capacity`, st: v => v > 0.84 ? 'crit' : v > 0.78 ? 'warn' : '' },
+  { k: 'occ', lab: 'Berth occupancy', unit: '%', fmt: v => Math.round(v * 100), sub: m => `${Math.round(m.occ * BERTHS.length)} of ${BERTHS.length} berths`, st: () => '' },
+  { k: 'yard', lab: 'Yard utilisation', unit: '%', fmt: v => (v * 100).toFixed(1), sub: () => `${(BLK_CAP * BLOCK_X.length * BLOCK_Z.length).toLocaleString()} slot capacity`, st: v => v > 0.84 ? 'crit' : v > 0.78 ? 'warn' : '' },
   { k: 'turn', lab: 'Truck turnaround', unit: 'min', fmt: v => v.toFixed(0), sub: m => `gate queue ${m.gateQ}`, st: v => v > 75 ? 'crit' : v > 55 ? 'warn' : '' },
   { k: 'anchored', lab: 'Vessels at anchorage', unit: '', fmt: v => v, sub: m => m.anchored ? `longest wait ${m.maxWait.toFixed(1)} h` : 'no berth waiting', st: (v, m) => m.maxWait > 6 ? 'crit' : m.maxWait > 3 ? 'warn' : '' },
 ];
@@ -1232,7 +1296,7 @@ $('#craneChips').addEventListener('click', e => { const b = e.target.closest('[d
 
 // Berth schedule (Gantt) with projection
 function projectSchedule() {
-  const t = Sim.t, rows = { B1: [], B2: [], B3: [] }, free = {};
+  const t = Sim.t, rows = Object.fromEntries(BERTHS.map(b => [b.id, []])), free = {};
   const rate = P.craneRate * 0.78;
   for (const b of Sim.berths) free[b.id] = t;
   for (const v of Sim.vessels) {
@@ -1264,7 +1328,7 @@ function renderSchedule() {
   let grid = '';
   for (let x = first; x < w1; x += 21600) { const hh = fmtTime(x); h += `<span style="left:${X(x)}%">${hh === '00:00' ? fmtDay(x).slice(4) : hh}</span>`; }
   h += '</div>';
-  for (const b of ['B1', 'B2', 'B3']) {
+  for (const b of BERTHS.map(b => b.id)) {
     h += `<div class="g-row"><b>${b}</b>`;
     for (let x = first; x < w1; x += 21600) h += `<div class="g-grid" style="left:${X(x)}%;top:0"></div>`;
     for (const r of rows[b]) {
@@ -1337,6 +1401,40 @@ $('#sc_crane').addEventListener('click', () => {
   pool.slice(0, 2).forEach(c => faultCrane(Sim, c, 'Scenario: hoist motor failure', 150)); evalAlerts(Sim, P); renderAlerts(); flyTo(...VIEWS.quay);
 });
 $('#sc_gate').addEventListener('click', () => { Sim.gate.surgeUntil = Sim.t + 4 * 3600; flyTo(...VIEWS.gate); });
+
+/* ================= Location switcher and editor ================= */
+$('#siteSub').textContent = `${LOC.name} · operations digital twin · ${BERTHS.length} berth${BERTHS.length > 1 ? 's' : ''} · ${LOC.cranes} quay cranes · ${BLOCK_X.length * BLOCK_Z.length} yard blocks`;
+document.title = `VAI-TWIN · ${LOC.name}`;
+$('#w_lanes').max = GATE_LANES;
+const locSel = $('#locSel');
+LOCS.forEach(l => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.name; locSel.appendChild(o); });
+locSel.value = LOC.id;
+function openLoc(id) { store.set(ACTIVE_KEY, id); $('#loading').textContent = 'Loading location…'; $('#loading').hidden = false; setTimeout(() => location.reload(), 30); }
+locSel.addEventListener('change', () => openLoc(locSel.value));
+const dlg = $('#locDlg'); let editing = null;
+function showLocDlg(loc) {
+  editing = loc; const src = loc || { ...DEFAULT_LOCS[0], name: '' };
+  $('#locDlgTitle').textContent = loc ? 'Edit location' : 'Add location';
+  $('#f_name').value = src.name; for (const k in LIMITS) $('#f_' + k).value = src[k];
+  $('#locDelete').hidden = !loc || LOCS.length < 2;
+  dlg.showModal(); $('#f_name').focus();
+}
+$('#locAdd').addEventListener('click', () => showLocDlg(null));
+$('#locEdit').addEventListener('click', () => showLocDlg(LOC));
+$('#locCancel').addEventListener('click', () => dlg.close());
+$('#locForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = { name: $('#f_name').value.trim() }; for (const k in LIMITS) v[k] = $('#f_' + k).value;
+  if (!v.name) return;
+  const loc = cleanLoc({ ...v, id: editing ? editing.id : undefined });
+  const i = LOCS.findIndex(l => l.id === loc.id);
+  if (i >= 0) LOCS[i] = loc; else LOCS.push(loc);
+  saveLocs(LOCS); dlg.close(); openLoc(loc.id);
+});
+$('#locDelete').addEventListener('click', () => {
+  if (!editing || LOCS.length < 2 || !confirm(`Remove "${editing.name}" from your locations?`)) return;
+  const rest = LOCS.filter(l => l.id !== editing.id); saveLocs(rest); dlg.close(); openLoc(rest[0].id);
+});
 
 /* ================= Main loop ================= */
 function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }

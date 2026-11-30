@@ -12,6 +12,7 @@ An interactive 3D operations digital twin of a simulated container terminal (Pen
 - **Disruption scenarios**: vessel bunching, two crane breakdowns, a 4 h gate surge.
 - **CCTV planning**: place bullet, panoramic or fisheye cameras and see coverage and blind spots.
 - Simulation speed from pause to 300x.
+- **Multiple locations**: switch terminals from the Location menu in the header, or use **+ Add location** to create one with its own layout (berths, quay cranes, yard block columns and rows, gate lanes, truck fleet). Each location runs its own simulated twin. Locations are saved in the browser's local storage, so they stay on the device and browser where you created them.
 
 ## Running it
 
