@@ -1,5 +1,6 @@
 {
   "port": 8080,
+  "healthEvery": 15,
   "go2rtc": "http://127.0.0.1:1984",
 
   "dahua": {
@@ -12,6 +13,7 @@
       "host": "192.168.1.20",
       "community": "public",
       "ifIndex": 1,
+      "snmpPort": 161,
       "signalOid": "",
       "signalDivisor": 1,
       "snrOid": "",

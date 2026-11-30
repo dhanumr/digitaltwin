@@ -32,6 +32,24 @@ node server/proxy.js
 
 Then open http://localhost:8080. Without device integration you can also just open `index.html` or serve the folder with any static server. An internet connection is needed to load three.js and the fonts from their CDNs.
 
+## Device health (is everything connected?)
+
+When the app runs through `node server/proxy.js`, the server checks every Dahua camera and Mimosa radio every 15 seconds (set `"healthEvery"` in `server/config.json` to change it) and pushes changes to every open browser instantly:
+
+- **Dahua**: opens a network connection to the camera's web port, then logs in and asks for the device type. *Online* = reachable and login OK; *degraded* = reachable but the login is refused, the web API fails, or it answers slower than 1.5 s; *offline* = not reachable.
+- **Mimosa**: asks the radio for its uptime over SNMP. *Online* = SNMP answers; *degraded* = the radio answers on its web port but SNMP does not (SNMP off or wrong community) or it is slow; *offline* = no answer at all.
+- Cameras with a direct URL and antennas with a status URL are checked by the browser from their own feed or poll.
+
+What you see:
+
+- **3D map**: a green / amber / red beacon over every connected camera and on every antenna mast. A device that goes down pulses red and gets a "⚠ name · offline" label, even when labels are off. Simulated antennas are blue. Toggle with the *Device status markers* layer.
+- **Alerts**: offline devices raise a red alert and degraded ones an amber one, with the reason and the time last seen. Click an alert to fly to the device. The alert clears by itself when the device comes back.
+- **Device health** (left panel): how many devices at this location are online, degraded or offline, and whether the live monitor is connected.
+- **Devices tab**: each device's state, response time and last-seen time, plus an **up / down log** of every change.
+- **Test connection** in the Add / Edit device form checks the address and login before you save.
+
+How to verify a real device: add it in the Devices tab, press **Test connection** (it should say *Online · … login OK*), save and place it, and check it turns green on the map. Then unplug it or block it: within about 15 seconds it turns red, an alert appears and the log records *online → offline*. Plug it back in and it returns to green and the alert clears.
+
 ## Sign-in
 
 `node server/proxy.js` puts the whole app behind a login. On the first visit to http://localhost:8080 you create the admin account. Users are stored in `server/users.json` with scrypt-hashed passwords; sessions last 12 hours and use an HttpOnly, SameSite=Strict cookie. Five wrong passwords lock that computer out for 5 minutes. Both `users.json` and `config.json` are git-ignored. Restarting the server signs everyone out.

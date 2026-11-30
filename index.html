@@ -162,6 +162,14 @@ select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;
 .through-bar label{display:flex;gap:6px;align-items:center}
 .through-bar .btn{margin-left:auto}
 
+.hs-big{font-family:var(--display);font-size:28px;font-weight:600;line-height:1.05}
+.hs-big small{font-size:14px;color:var(--muted);font-weight:500;margin-left:3px}
+.hs-big.ok{color:var(--ok)} .hs-big.warn{color:var(--warn)} .hs-big.crit{color:var(--crit)}
+.lbl.w{background:var(--warn);color:#201500;border-color:var(--warn)}
+.devlog{font-size:11.5px;display:flex;flex-direction:column;gap:3px;max-height:260px;overflow:auto}
+.devlog div{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:4px 6px;border-radius:4px;background:var(--panel-2)}
+.devlog time{font-family:var(--mono);color:var(--muted)}
+
 /* Locations */
 .locbar{display:flex;align-items:center;gap:6px}
 .locbar select{max-width:220px;padding:6px 8px}
@@ -219,6 +227,12 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <h2>Live KPIs</h2>
       <div class="kpis" id="kpis"></div>
     </section>
+    <section class="blk" id="hsBox" style="cursor:pointer" title="Open the Devices tab">
+      <h2>Device health</h2>
+      <div class="hs-big" id="hsBig"></div>
+      <div id="hsChips" style="margin:6px 0;display:flex;gap:4px;flex-wrap:wrap"></div>
+      <p class="note" id="hsMon"></p>
+    </section>
     <section class="blk">
       <h2>Quay cranes</h2>
       <div class="cranes" id="craneChips"></div>
@@ -245,6 +259,7 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
         <label><input type="checkbox" id="L_blind"> CCTV blind spots</label>
         <label><input type="checkbox" id="L_proj" checked> Live camera feeds in 3D</label>
         <label><input type="checkbox" id="L_ants" checked> Antennas</label>
+        <label><input type="checkbox" id="L_status" checked> Device status markers</label>
         <label><input type="checkbox" id="L_labels" checked> Labels</label>
       </div>
     </section>
@@ -300,6 +315,8 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <div class="alerts" id="devCams"></div>
       <h2>Antennas</h2>
       <div class="alerts" id="devAnts"></div>
+      <h2>Up / down log</h2>
+      <div class="devlog" id="devLog"></div>
       <h2>Real view capture</h2>
       <p class="note">Refreshes every camera with a feed at this location, then stitches their calibrated images into one top-down picture of the site. Calibrate each camera first (Inspect, then View through camera).</p>
       <div class="btnrow"><button class="btn primary" id="capRun">Capture real view</button><button class="btn" id="cap3d">Save 3D view as image</button></div>
@@ -438,6 +455,7 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
         <label>Radio IP / host<input id="d_mhost" placeholder="192.168.1.20" spellcheck="false"></label>
         <label>SNMP community<input id="d_comm" type="password" autocomplete="new-password" placeholder="public"></label>
         <label>Interface index<input id="d_ifx" type="number" min="1" max="9999" value="1"></label>
+        <label>SNMP port<input id="d_sport" type="number" min="1" max="65535" placeholder="161"></label>
         <label>Poll every (s)<input id="d_apoll" type="number" min="3" max="600" value="15"></label>
         <label>Signal OID (optional)<input id="d_sig" placeholder="from the Mimosa MIB" spellcheck="false"></label>
         <label>SNR OID (optional)<input id="d_snr" placeholder="from the Mimosa MIB" spellcheck="false"></label>
@@ -445,8 +463,10 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <label id="d_aurlRow">Status URL<input id="d_aurl" placeholder="https://…/status.json" spellcheck="false"></label>
     </div>
     <p class="note" id="d_note"></p>
+    <p class="status" id="d_test"></p>
     <p class="status err" id="d_err"></p>
     <div class="actions">
+      <button type="button" class="btn spacer" id="devTest">Test connection</button>
       <button type="button" class="btn" id="devCancel">Cancel</button>
       <button type="submit" class="btn primary" id="devSave">Save and place on map</button>
     </div>
@@ -797,7 +817,11 @@ function evalAlerts(S, p) {
   const q = S.gate.queue.length;
   if (q > 18) want.gate = { sev: q > 40 ? 'crit' : 'warn', title: `Gate queue ${q} trucks`, detail: `In-gate lanes saturated (${p.gateLanes} open). Consider opening more lanes or pre-advising slots.`, focus: { kind: 'gate' } };
   for (const b of S.blocks) if (b.fill / BLK_CAP > 0.92) want['b' + b.id] = { sev: 'warn', title: `Block ${b.id} at ${Math.round(b.fill / BLK_CAP * 100)}%`, detail: 'Stacking density high; rehandles and RTG cycle times will climb.', focus: { kind: 'block', id: b.id } };
-  if (S === Sim) for (const a of ants) if (a.api && a.tm && !a.tm.online && a.tm.at) want['a' + a.id] = { sev: 'crit', title: `${a.name} offline`, detail: `${a.tm.err || 'Reports down'}. ${a.mode === 'mimosa' ? 'Check the radio and the local proxy.' : 'Check the status URL.'}`, focus: { kind: 'ant', id: a.id } };
+  if (S === Sim) for (const d of monitored()) {
+    const st = d.st, seen = st.lastSeen ? ` Last seen ${clock(st.lastSeen)}.` : '';
+    if (st.state === 'offline') want['d' + d.o.id] = { sev: 'crit', title: `${d.name} offline`, detail: `${st.detail || 'Not responding'}.${seen}`, focus: { kind: d.kind, id: d.o.id } };
+    else if (st.state === 'degraded') want['d' + d.o.id] = { sev: 'warn', title: `${d.name} degraded`, detail: `${st.detail || ''}.${seen}`, focus: { kind: d.kind, id: d.o.id } };
+  }
   const yu = yardUtil(S); if (yu > 0.84) want.yard = { sev: 'crit', title: `Yard utilisation ${Math.round(yu * 100)}%`, detail: 'Above the 84% working limit. Expect slower truck turnaround.', focus: { kind: 'view', id: 'yard' } };
   for (const v of S.vessels) if (v.state === 'anchored' && t - v.arr > 3 * 3600) want['w' + v.id] = { sev: 'warn', title: `${v.name} waiting ${((t - v.arr) / 3600).toFixed(1)} h`, detail: 'At anchorage with no free berth.', focus: { kind: 'vessel', id: v.id } };
   for (const k in want) if (!S.alerts[k]) { S.alerts[k] = { ...want[k], key: k, since: t }; S.alertLog.unshift({ ...want[k], key: k, t, cleared: false }); }
@@ -1188,7 +1212,7 @@ async function startCamSource(c) {
   const el = document.createElement(isVid ? 'video' : 'img');
   el.className = 'feed';
   const L = c.live = { el, kind, url, status: 'connecting', webgl: true, last: 0, aspect: 16 / 9 };
-  const ok = () => { if (c.live !== L) return; L.status = 'live'; L.last = Date.now(); L.err = ''; attachTexture(c); refreshImgTex(L); updateProjection(c); renderLiveBits(); };
+  const ok = () => { if (c.live !== L) return; L.status = 'live'; L.last = L.lastOk = Date.now(); L.err = ''; attachTexture(c); refreshImgTex(L); updateProjection(c); renderLiveBits(); };
   const fail = msg => { if (c.live !== L) return; L.status = 'error'; L.err = msg; renderLiveBits(); };
   if (isVid) {
     Object.assign(el, { muted: true, autoplay: true, playsInline: true, loop: kind === 'video', crossOrigin: 'anonymous' });
@@ -1283,14 +1307,14 @@ async function pollAnt(a) {
   } catch (e) { a.tm = { source: 'api', online: false, err: e.name === 'AbortError' ? 'No response in 8 s' : (e.message || 'Request failed'), at: Date.now() }; }
 }
 setInterval(() => { const now = Date.now(); for (const a of ants) if (!a.polling && now - (a.lastPoll || 0) >= (a.api ? Math.max(3, a.every) : 4) * 1000) { a.lastPoll = now; a.polling = true; pollAnt(a).finally(() => { a.polling = false; }); } }, 1000);
-function antColor(a) { const t = a.tm; if (!t || !t.online) return 0xef6161; if (t.signal != null && t.signal < -75) return 0xf2c14e; return 0x5cc98a; }
+function antColor(a) { const st = deviceStatus(a); if (st.state === 'online' && a.tm && a.tm.signal != null && a.tm.signal < -75) return ST_COL.degraded; return ST_COL[st.state]; }
 function syncAnts(rt) {
   for (const a of ants) {
     const col = antColor(a); a.gfx.headMat.color.setHex(col); a.gfx.headMat.emissive.setHex(col); a.gfx.ring.material.color.setHex(col);
-    const k = (rt * 0.8 + a.x * 0.01) % 1; a.gfx.ring.scale.setScalar(1 + k * 3); a.gfx.ring.material.opacity = 0.6 * (1 - k);
-    a.lbl.className = 'lbl' + (a.tm && !a.tm.online ? ' f' : '');
-    a.lbl.textContent = a.name;
-    placeLabel(a.lbl, a.x, 31, a.z, layers.labels && layers.ants);
+    const st = deviceStatus(a), bad = st.state === 'offline' || st.state === 'degraded';
+    const k = (rt * (bad ? 1.6 : 0.8) + a.x * 0.01) % 1; a.gfx.ring.scale.setScalar(1 + k * (bad ? 6 : 3)); a.gfx.ring.material.opacity = (bad ? 0.9 : 0.6) * (1 - k);
+    a.gfx.headMat.emissiveIntensity = st.state === 'offline' ? 0.4 + 0.6 * Math.abs(Math.sin(rt * 5)) : 0.9;
+    if (layers.ants) showStatusLabel(a.lbl, a.name, st, a.x, 31, a.z); else placeLabel(a.lbl, 0, 0, 0, false);
   }
 }
 function loadAnts() {
@@ -1365,13 +1389,13 @@ function flyToPoint(x, z, dist = 170) { const dir = cam.position.clone().sub(con
 cam.position.set(...VIEWS.overview[0]); controls.target.set(...VIEWS.overview[1]);
 
 /* ================= Layers ================= */
-const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, proj: true, ants: true, labels: true };
+const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, proj: true, ants: true, status: true, labels: true };
 function applyLayers() {
   blockGfx.forEach(b => { b.im.visible = layers.containers; b.heat.visible = layers.heat; });
   vesselGfx.forEach(g => g.im.visible = layers.containers);
   [cabIM, chIM, ldIM].forEach(m => m.visible = layers.traffic);
   camGroup.visible = layers.cctv; camPoleGroup.visible = layers.cctv || layers.blind || !!placing || !!through; blindPts.visible = layers.blind;
-  projGroup.visible = layers.proj; antGroup.visible = layers.ants;
+  projGroup.visible = layers.proj; antGroup.visible = layers.ants; statusGroup.visible = layers.status;
   $('#covPill').hidden = !(layers.cctv || layers.blind);
 }
 Object.keys(layers).forEach(k => { const el = $('#L_' + k); el.checked = layers[k]; el.addEventListener('change', () => { layers[k] = el.checked; applyLayers(); }); });
@@ -1539,8 +1563,8 @@ function renderInspector(force) {
   const body = $('#inspBody'); $('#inspEmpty').hidden = !!sel;
   if (!sel) { body.innerHTML = ''; return; }
   if (!force && $('#p_insp').hidden) return;
-  if (!force && sel.kind === 'cam') { renderLiveBits(); return; }
-  if (!force && sel.kind === 'ant') { renderAntTele(); return; }
+  if (!force && sel.kind === 'cam') { renderLiveBits(); renderHealthLine(); return; }
+  if (!force && sel.kind === 'ant') { renderAntTele(); renderHealthLine(); return; }
   const t = Sim.t; let h = '';
   if (sel.kind === 'vessel') {
     const v = vById(Sim, sel.id); if (!v) { sel = null; return renderInspector(true); }
@@ -1577,6 +1601,7 @@ function renderInspector(force) {
     const T = CAM_TYPES[c.type], sk = c.src.kind;
     const cal = (k, lab, min, max, step, fmt) => `<div class="ctl"><label for="cal_${k}">${lab}</label><output id="calo_${k}">${fmt(c[k])}</output><input type="range" id="cal_${k}" data-cal="${k}" min="${min}" max="${max}" step="${step}" value="${k === 'yaw' ? ((c.yaw + 540) % 360) - 180 : c[k]}"></div>`;
     h = `<div><h3>${esc(c.name || c.id)}</h3><div class="sub">${c.name ? c.id + ' · ' : ''}${T.name} · FOV ${T.fov}° · range ${T.range} m</div></div>
+      <div id="devHealthLine"></div>
       <dl class="kv"><dt>Position</dt><dd>${c.x.toFixed(0)}, ${c.z.toFixed(0)} m</dd><dt>Area covered</dt><dd>${((coverage.perCam[c.id] || 0) * 36).toLocaleString()} m²</dd><dt>Terminal coverage</dt><dd>${(coverage.pct * 100).toFixed(1)}%</dd></dl>
       <h2>Live feed</h2>
       <label class="field">Source<select id="cs_kind">${Object.entries(SRC_KINDS).map(([k, v]) => `<option value="${k}"${k === sk ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1597,6 +1622,7 @@ function renderInspector(force) {
   } else if (sel.kind === 'ant') {
     const a = ants.find(a => a.id === sel.id); if (!a) { sel = null; return renderInspector(true); }
     h = `<div><h3>${esc(a.name)}</h3><div class="sub">${ANT_KINDS[a.kind]} · ${a.id}</div></div>
+      <div id="devHealthLine"></div>
       <div id="antTele"></div>
       <h2>Connection</h2>
       <label class="field">Name<input id="an_name" maxlength="40" value="${esc(a.name)}"></label>
@@ -1613,6 +1639,7 @@ function renderInspector(force) {
   body.innerHTML = h;
   if (sel.kind === 'cam') { updateSrcRows(); renderLiveBits(); }
   if (sel.kind === 'ant') { updateAntRows(); renderAntTele(); }
+  renderHealthLine();
 }
 const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const selCam = () => sel && sel.kind === 'cam' ? cams.find(c => c.id === sel.id) : null;
@@ -1767,6 +1794,7 @@ canvas.addEventListener('pointerup', e => {
   const targets = [...[...vesselGfx.values()].map(g => g.g), ...craneGfx.map(c => c.g), ...blockGfx.map(b => b.im)];
   if (camPoleGroup.visible) targets.push(...camPoleGroup.children);
   if (layers.ants) targets.push(...antGroup.children);
+  if (layers.status) targets.push(...statusGroup.children);
   scene.children.forEach(o => { if (o.userData && o.userData.kind === 'block' && !o.isInstancedMesh) targets.push(o); });
   const hits = ray.intersectObjects(targets, true);
   for (const h of hits) {
@@ -1995,18 +2023,20 @@ async function checkProxy() {
 const slug = s => (String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'device') + '-' + Math.random().toString(36).slice(2, 6);
 const SRC_SHORT = { none: 'No feed', upload: 'Uploaded image', snapshot: 'Snapshot URL', mjpeg: 'MJPEG', hls: 'HLS', video: 'Video', dahua: 'Dahua snapshot', dahuaLive: 'Dahua live' };
 function renderDevices() {
+  const row = (kind, o, name, sub) => {
+    const st = deviceStatus(o) || { state: 'unknown', detail: '' }, col = '#' + ST_COL[st.state].toString(16).padStart(6, '0');
+    const extra = [ST_TXT[st.state], st.latency != null ? st.latency + ' ms' : '', st.state !== 'online' && st.lastSeen ? 'last seen ' + clock(st.lastSeen) : ''].filter(Boolean).join(' · ');
+    return `<div class="al" data-dev="${kind}" data-id="${o.id}"><span class="sev" style="background:${col}"></span><div><b>${esc(name)}</b><p>${sub}</p><p style="color:${col}">${extra}${st.detail && st.state !== 'online' ? ' · ' + esc(st.detail) : ''}</p></div><time>${o.id}</time></div>`;
+  };
   const live = cams.filter(c => c.src && c.src.kind !== 'none');
-  const dot = cls => `<span class="sev" style="background:var(--${cls})"></span>`;
-  $('#devCams').innerHTML = live.length ? live.map(c => {
-    const L = c.live, st = !L ? 'not connected' : L.status === 'error' ? 'error' : L.status === 'live' ? (L.kind === 'upload' ? 'image' : 'live') : 'connecting';
-    const cls = st === 'live' || st === 'image' ? 'ok' : st === 'error' ? 'crit' : 'warn';
-    return `<div class="al" data-dev="cam" data-id="${c.id}">${dot(cls)}<div><b>${esc(c.name || c.id)}</b><p>${SRC_SHORT[c.src.kind]}${c.src.url ? ' · ' + esc(c.src.url) : ''} · ${st}</p></div><time>${c.id}</time></div>`;
-  }).join('') : `<div class="empty">No cameras with a feed at ${esc(LOC.name)} yet. Use + Add camera. (${cams.length} planning cameras are on the map.)</div>`;
-  $('#devAnts').innerHTML = ants.length ? ants.map(a => {
-    const t = a.tm || {}, cls = !t.online ? 'crit' : t.signal != null && t.signal < -75 ? 'warn' : 'ok';
-    const src = a.mode === 'mimosa' ? 'Mimosa · ' + esc(a.ref) : a.mode === 'url' ? 'Status URL' : 'Simulated';
-    return `<div class="al" data-dev="ant" data-id="${a.id}">${dot(cls)}<div><b>${esc(a.name)}</b><p>${ANT_KINDS[a.kind]} · ${src} · ${t.online ? 'online' : 'offline'}${t.signal != null ? ' · ' + t.signal.toFixed(0) + ' dBm' : ''}</p></div><time>${a.id}</time></div>`;
-  }).join('') : `<div class="empty">No antennas at ${esc(LOC.name)} yet.</div>`;
+  $('#devCams').innerHTML = live.length ? live.map(c => row('cam', c, c.name || c.id, `${SRC_SHORT[c.src.kind]}${c.src.url ? ' · ' + esc(c.src.url) : ''}`)).join('')
+    : `<div class="empty">No cameras with a feed at ${esc(LOC.name)} yet. Use + Add camera. (${cams.length} planning cameras are on the map.)</div>`;
+  $('#devAnts').innerHTML = ants.length ? ants.map(a => row('ant', a, a.name, `${ANT_KINDS[a.kind]} · ${a.mode === 'mimosa' ? 'Mimosa · ' + esc(a.ref) : a.mode === 'url' ? 'Status URL' : 'Simulated'}`)).join('')
+    : `<div class="empty">No antennas at ${esc(LOC.name)} yet.</div>`;
+  const names = {}; cams.forEach(c => { const k = camKey(c); if (k) names[k] = c.name || c.id; }); ants.forEach(a => { const k = antKey(a); if (k) names[k] = a.name; });
+  const ev = healthEvents.filter(e => names[e.key]).slice(0, 40);
+  $('#devLog').innerHTML = ev.length ? ev.map(e => `<div><time>${new Date(e.t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time><span><b style="color:#${ST_COL[e.to].toString(16).padStart(6, '0')}">${esc(names[e.key])} ${e.from === 'new' ? 'first check: ' + ST_TXT[e.to] : ST_TXT[e.from] + ' → ' + ST_TXT[e.to]}</b>${e.detail ? '<br><span class="muted">' + esc(e.detail) + '</span>' : ''}</span></div>`).join('')
+    : `<div class="empty">${healthConn === 'off' ? 'The up/down log needs the local server (node server/proxy.js).' : 'No changes yet. Changes to Dahua and Mimosa devices at this location are listed here.'}</div>`;
 }
 $('#p_devices').addEventListener('click', e => {
   const r = e.target.closest('[data-dev]'); if (!r) return;
@@ -2032,7 +2062,7 @@ async function openDevDlg(kind, obj) {
   devEdit = { kind, obj }; await checkProxy();
   $('#devTitle').textContent = (obj ? 'Edit ' : 'Add ') + (kind === 'cam' ? 'camera' : 'antenna');
   $('#d_loc').innerHTML = LOCS.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join(''); $('#d_loc').value = LOC.id; $('#d_loc').disabled = !!obj;
-  $('#d_err').textContent = ''; $('#d_pass').value = ''; $('#d_comm').value = '';
+  $('#d_err').textContent = ''; $('#d_test').textContent = ''; $('#d_pass').value = ''; $('#d_comm').value = '';
   if (kind === 'cam') {
     const c = obj, src = c ? c.src : { kind: 'dahua' }, isD = src.kind === 'dahua' || src.kind === 'dahuaLive';
     const pd = isD ? (proxyDevices.dahua || {})[src.url] || {} : {};
@@ -2044,7 +2074,7 @@ async function openDevDlg(kind, obj) {
   } else {
     const a = obj, pm = a && a.mode === 'mimosa' ? (proxyDevices.mimosa || {})[a.ref] || {} : {};
     $('#d_name').value = a ? a.name : ''; $('#d_akind').value = a ? a.kind : 'link'; $('#d_asrc').value = a ? a.mode : 'mimosa';
-    $('#d_mhost').value = pm.host || ''; $('#d_ifx').value = pm.ifIndex || 1; $('#d_apoll').value = a ? a.every : 15;
+    $('#d_mhost').value = pm.host || ''; $('#d_ifx').value = pm.ifIndex || 1; $('#d_sport').value = pm.snmpPort || ''; $('#d_apoll').value = a ? a.every : 15;
     $('#d_sig').value = pm.signalOid || ''; $('#d_snr').value = pm.snrOid || ''; $('#d_comm').placeholder = pm.hasPass ? 'unchanged' : 'public';
     $('#d_aurl').value = a && a.mode === 'url' ? a.ref : '';
   }
@@ -2052,6 +2082,38 @@ async function openDevDlg(kind, obj) {
 }
 ['#d_csrc', '#d_asrc', '#d_loc'].forEach(id => $(id).addEventListener('change', syncDevRows));
 $('#devCancel').addEventListener('click', () => dlgDev.close());
+// Check the device from the form before saving it
+$('#devTest').addEventListener('click', async () => {
+  const out = $('#d_test'), { kind, obj } = devEdit, btn = $('#devTest');
+  const show = (state, text) => { out.className = 'status ' + (state === 'online' ? 'ok' : state === 'degraded' ? 'warn' : 'err'); out.textContent = text; };
+  btn.disabled = true; out.className = 'status'; out.textContent = 'Testing…';
+  try {
+    let body = null, url = null;
+    if (kind === 'cam') {
+      const cs = $('#d_csrc').value;
+      if (cs === 'dahua') body = { type: 'dahua', id: obj && camKey(obj) ? obj.src.url : '', host: $('#d_host').value.trim(), httpPort: $('#d_http').value, user: $('#d_user').value.trim(), pass: $('#d_pass').value };
+      else if (cs === 'mjpeg' || cs === 'snapshot') url = $('#d_url').value.trim();
+      else { show('degraded', 'This source is checked once it is saved: its status then shows on the map.'); return; }
+    } else {
+      const as = $('#d_asrc').value;
+      if (as === 'mimosa') body = { type: 'mimosa', id: obj && antKey(obj) ? obj.ref : '', host: $('#d_mhost').value.trim(), snmpPort: $('#d_sport').value, community: $('#d_comm').value };
+      else if (as === 'url') {
+        const r = await fetch($('#d_aurl').value.trim(), { headers: { Accept: 'application/json' } }); if (!r.ok) throw new Error('HTTP ' + r.status);
+        const t = parseTelemetry(await r.json()); show(t.online ? 'online' : 'offline', t.online ? `Online · status URL answered${t.signal != null ? ' · ' + t.signal + ' dBm' : ''}` : 'The status URL reports the device down'); return;
+      } else { show('degraded', 'Simulated antennas have nothing to test.'); return; }
+    }
+    if (body) {
+      if (!proxyUp) throw new Error('The local server is not running (node server/proxy.js).');
+      const r = await fetch('api/devices/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      show(j.state, `${ST_TXT[j.state][0].toUpperCase() + ST_TXT[j.state].slice(1)}${j.latency != null ? ' · ' + j.latency + ' ms' : ''} · ${j.detail}`);
+    } else if (url) {
+      const ok = await new Promise(res => { const im = new Image(), to = setTimeout(() => { im.src = ''; res(false); }, 8000); im.onload = () => { clearTimeout(to); res(true); }; im.onerror = () => { clearTimeout(to); res(false); }; im.src = $('#d_csrc').value === 'snapshot' ? bust(url) : url; });
+      show(ok ? 'online' : 'offline', ok ? 'Online · image received' : 'No image from that URL in 8 s');
+    }
+  } catch (e) { show('offline', e.message); }
+  finally { btn.disabled = false; }
+});
 $('#devAddCam').addEventListener('click', () => openDevDlg('cam', null));
 $('#devAddAnt').addEventListener('click', () => openDevDlg('ant', null));
 async function proxyPost(body) {
@@ -2086,7 +2148,7 @@ $('#devForm').addEventListener('submit', async e => {
       if (as === 'mimosa') {
         if (!proxyUp) throw new Error('Start the local proxy first (node server/proxy.js).');
         ref = obj && obj.mode === 'mimosa' && obj.ref ? obj.ref : slug(name);
-        await proxyPost({ type: 'mimosa', id: ref, host: $('#d_mhost').value.trim(), community: $('#d_comm').value, ifIndex: $('#d_ifx').value, signalOid: $('#d_sig').value.trim(), snrOid: $('#d_snr').value.trim() });
+        await proxyPost({ type: 'mimosa', id: ref, host: $('#d_mhost').value.trim(), community: $('#d_comm').value, ifIndex: $('#d_ifx').value, snmpPort: $('#d_sport').value, signalOid: $('#d_sig').value.trim(), snrOid: $('#d_snr').value.trim() });
       } else if (as === 'url') { ref = $('#d_aurl').value.trim(); if (!ref) throw new Error('Enter the status URL.'); }
       spec = { kind: 'ant', name, akind: $('#d_akind').value, mode: as, ref, every: clamp(+$('#d_apoll').value || 15, 3, 600) };
     }
@@ -2203,6 +2265,122 @@ $('#cap3d').addEventListener('click', () => {
   renderer.domElement.toBlob(b => { if (b) saveFile(b, `vai-twin-${LOC.id}-3d-${Date.now()}.png`); }, 'image/png');
 });
 
+/* ================= Device health: live from the local server, shown on the 3D map ================= */
+const devHealth = {}; let healthEvents = [], healthEvery = 15, healthConn = 'off';   // off | live | lost
+const ST_COL = { online: 0x5cc98a, degraded: 0xf2c14e, offline: 0xef6161, unknown: 0x8aa3a2, sim: 0x57b6c9 };
+const ST_TXT = { online: 'online', degraded: 'degraded', offline: 'offline', unknown: 'checking', sim: 'simulated' };
+const clock = t => t ? new Date(t).toLocaleTimeString() : '—';
+const camKey = c => c.src && (c.src.kind === 'dahua' || c.src.kind === 'dahuaLive') && c.src.url ? 'dahua:' + c.src.url : null;
+const antKey = a => a.mode === 'mimosa' && a.ref ? 'mimosa:' + a.ref : null;
+function proxyStatus(key) {
+  if (healthConn === 'off') return { state: 'unknown', detail: 'Health monitor not connected (sign in through the local server)' };
+  if (healthConn === 'lost') return { state: 'unknown', detail: 'Lost contact with the VAI-TWIN server; status is not current' };
+  return devHealth[key] || { state: 'unknown', detail: 'Waiting for the first check' };
+}
+// One status for any device: server checks for Dahua/Mimosa, the browser's own feed or poll for the rest
+function deviceStatus(o) {
+  if (cams.includes(o)) {
+    if (!o.src || o.src.kind === 'none') return null;
+    const k = camKey(o), L = o.live;
+    if (k) {
+      const h = proxyStatus(k);
+      if (h.state === 'online' && L && L.status === 'error') return { ...h, state: 'degraded', detail: 'Camera online, but its image feed fails: ' + L.err };
+      return h;
+    }
+    if (o.src.kind === 'upload') return { state: 'online', detail: 'Uploaded still image (not a live device)' };
+    if (!L) return { state: 'unknown', detail: 'Not connected' };
+    if (L.status === 'error') return { state: 'offline', detail: L.err, lastSeen: L.lastOk };
+    if (L.status === 'live') return { state: Date.now() - L.last > Math.max(15000, (o.src.every || 5) * 3000) && L.kind !== 'video' && L.kind !== 'hls' ? 'degraded' : 'online', detail: 'Feed ' + (L.kind === 'mjpeg' ? 'streaming' : 'updating'), lastSeen: L.last };
+    return { state: 'unknown', detail: 'Connecting…' };
+  }
+  const k = antKey(o); if (k) return proxyStatus(k);
+  if (o.mode === 'url') { const t = o.tm || {}; return !t.at ? { state: 'unknown', detail: 'Waiting for the first poll' } : t.online ? { state: 'online', detail: 'Status URL reports up', lastSeen: t.at } : { state: 'offline', detail: t.err || 'Reports down' }; }
+  return { state: 'sim', detail: 'Simulated (not connected to a device)' };
+}
+function monitored() {
+  const out = [];
+  for (const c of cams) { const st = deviceStatus(c); if (st) out.push({ kind: 'cam', o: c, name: c.name || c.id, st }); }
+  for (const a of ants) out.push({ kind: 'ant', o: a, name: a.name, st: deviceStatus(a) });
+  return out;
+}
+
+// ---- server connection (Server-Sent Events)
+function startHealthStream() {
+  if (!window.EventSource) return;
+  const es = new EventSource('api/health/stream');
+  es.addEventListener('snapshot', e => { const d = JSON.parse(e.data); for (const k in devHealth) delete devHealth[k]; Object.assign(devHealth, d.health); healthEvents = d.events || []; healthEvery = d.every || 15; healthConn = 'live'; onHealthChange(); });
+  es.addEventListener('health', e => { const h = JSON.parse(e.data); devHealth[h.key] = h; healthConn = 'live'; onHealthChange(); });
+  es.addEventListener('event', e => { healthEvents.unshift(JSON.parse(e.data)); if (healthEvents.length > 300) healthEvents.length = 300; onHealthChange(); });
+  es.addEventListener('removed', e => { delete devHealth[JSON.parse(e.data).key]; onHealthChange(); });
+  es.onerror = () => { if (healthConn !== 'off') { healthConn = 'lost'; onHealthChange(); } };
+}
+let healthTimer = 0;
+function onHealthChange() {
+  clearTimeout(healthTimer);
+  healthTimer = setTimeout(() => { evalAlerts(Sim, P); renderAlerts(); renderHealthSummary(); if (!$('#p_devices').hidden) renderDevices(); renderHealthLine(); }, 100);
+}
+// browser-checked devices (URL feeds and status URLs) are re-evaluated on a timer too
+setInterval(() => { if (cams.some(c => c.live && !camKey(c)) || ants.some(a => a.mode === 'url')) onHealthChange(); }, 5000);
+
+// ---- summary in the left rail
+function renderHealthSummary() {
+  const list = monitored(), real = list.filter(d => d.st.state !== 'sim');
+  const n = s => real.filter(d => d.st.state === s).length;
+  const on = n('online'), deg = n('degraded'), off = n('offline'), unk = n('unknown'), sim = list.length - real.length;
+  $('#hsBig').innerHTML = real.length ? `${on}<small>/${real.length} online</small>` : '<small>No connected devices</small>';
+  $('#hsBig').className = 'hs-big ' + (off ? 'crit' : deg ? 'warn' : real.length ? 'ok' : '');
+  $('#hsChips').innerHTML = [['online', on], ['degraded', deg], ['offline', off], ['unknown', unk], ['sim', sim]].filter(([, v]) => v).map(([k, v]) => `<span class="pill" style="color:#${ST_COL[k].toString(16).padStart(6, '0')};border-color:currentColor">${v} ${ST_TXT[k]}</span>`).join(' ');
+  $('#hsMon').textContent = healthConn === 'live' ? `Live · server checks each device every ${healthEvery} s` : healthConn === 'lost' ? 'Lost contact with the server · retrying' : 'Server monitor off: run node server/proxy.js and sign in at http://localhost:8080';
+  $('#hsMon').className = 'note ' + (healthConn === 'live' ? '' : 'status warn');
+}
+$('#hsBox').addEventListener('click', () => showTab('devices'));
+
+// ---- one status line in the inspector
+function renderHealthLine() {
+  const el = $('#devHealthLine'); if (!el || !sel) return;
+  const o = sel.kind === 'cam' ? selCam() : sel.kind === 'ant' ? selAnt() : null; if (!o) return;
+  const st = deviceStatus(o); if (!st) { el.innerHTML = '<span class="pill">not monitored: no feed</span>'; return; }
+  el.innerHTML = `<span class="pill" style="color:#${ST_COL[st.state].toString(16).padStart(6, '0')};border-color:currentColor">${ST_TXT[st.state]}</span>
+    ${st.latency != null ? `<span class="pill">${st.latency} ms</span>` : ''} <span class="muted" style="font-size:11.5px">${st.lastCheck ? 'checked ' + clock(st.lastCheck) : ''}${st.lastSeen && st.state !== 'online' ? ' · last seen ' + clock(st.lastSeen) : ''}</span>
+    <p class="note" style="margin-top:4px">${esc(st.detail || '')}</p>`;
+}
+
+// ---- 3D markers: a beacon over every monitored camera; antennas recolour their own mast
+const statusGroup = new THREE.Group(); scene.add(statusGroup);
+const mkGeo = new THREE.SphereGeometry(2.2, 16, 12), mkRingGeo = new THREE.RingGeometry(3.4, 4.4, 40);
+const camMarkers = new Map();   // cam id -> { g, mat, ring, lbl }
+function syncDeviceStatus(rt) {
+  const live = new Set();
+  for (const c of cams) {
+    const st = deviceStatus(c); if (!st) continue; live.add(c.id);
+    let m = camMarkers.get(c.id);
+    if (!m) {
+      const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: 0x8aa3a2, emissive: 0x8aa3a2, emissiveIntensity: 1 });
+      const ball = new THREE.Mesh(mkGeo, mat); ball.position.y = 0; g.add(ball);
+      const ring = new THREE.Mesh(mkRingGeo, new THREE.MeshBasicMaterial({ color: 0x8aa3a2, transparent: true, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; g.add(ring);
+      g.userData = { kind: 'cam', id: c.id }; g.traverse(o => o.userData.pick = g); statusGroup.add(g);
+      m = { g, mat, ring, lbl: mkLabel('') }; camMarkers.set(c.id, m);
+    }
+    applyMarker(m, st, rt, c.x);
+    m.g.position.set(c.x, Math.max(c.h, 14) + 5, c.z);
+    showStatusLabel(m.lbl, c.name || c.id, st, c.x, Math.max(c.h, 14) + 10, c.z);
+  }
+  for (const [id, m] of camMarkers) if (!live.has(id)) { statusGroup.remove(m.g); m.mat.dispose(); m.ring.material.dispose(); m.lbl.remove(); camMarkers.delete(id); }
+}
+function applyMarker(m, st, rt, seed) {
+  const col = ST_COL[st.state], bad = st.state === 'offline' || st.state === 'degraded';
+  m.mat.color.setHex(col); m.mat.emissive.setHex(col);
+  m.mat.emissiveIntensity = st.state === 'offline' ? 0.5 + 0.5 * Math.abs(Math.sin(rt * 5)) : 0.9;
+  const k = (rt * (bad ? 1.6 : 0.6) + seed * 0.01) % 1;
+  m.ring.material.color.setHex(col); m.ring.scale.setScalar(1 + k * (bad ? 5 : 2)); m.ring.material.opacity = (bad ? 0.9 : 0.45) * (1 - k);
+}
+function showStatusLabel(el, name, st, x, y, z) {
+  const bad = st.state === 'offline' || st.state === 'degraded';
+  el.className = 'lbl' + (st.state === 'offline' ? ' f' : st.state === 'degraded' ? ' w' : '');
+  el.textContent = bad ? `⚠ ${name} · ${ST_TXT[st.state]}` : name;
+  placeLabel(el, x, y, z, layers.status && (bad || layers.labels));
+}
+
 /* ================= Signed-in user (only when served by the local proxy) ================= */
 let me = null;
 async function authCall(path, method = 'GET', body) {
@@ -2215,6 +2393,7 @@ async function authCall(path, method = 'GET', body) {
 (async () => {
   try { const r = await fetch('api/auth/me'); const j = await r.json().catch(() => null); if (r.status === 401 && j && j.error === 'Sign in first') { location.href = 'login'; return; } if (!r.ok || !j || !j.name) return; me = j; } catch (e) { return; }
   $('#userBar').hidden = false; $('#userName').textContent = `${me.name} · ${me.role}`;
+  startHealthStream(); checkProxy();
 })();
 $('#logoutBtn').addEventListener('click', async () => { try { await authCall('logout', 'POST'); } catch (e) {} location.href = 'login'; });
 const usersDlg = $('#usersDlg');
@@ -2270,7 +2449,7 @@ function frame(now) {
   let simDt = dtR * speed; while (simDt > 0) { const d = Math.min(simDt, 1); step(Sim, P, d); simDt -= d; }
   if (tween) { tween.k = Math.min(1, tween.k + dtR / tween.dur); const k = smooth(tween.k); cam.position.lerpVectors(tween.p0, tween.p1, k); controls.target.lerpVectors(tween.t0, tween.t1, k); if (tween.k >= 1) tween = null; }
   if (through) poseThrough(); else controls.update();
-  syncScene(rt); syncAnts(rt); tickFeeds(dtR);
+  syncScene(rt); syncAnts(rt); syncDeviceStatus(rt); tickFeeds(dtR);
   renderer.render(scene, cam);
   uiAcc += dtR; slowAcc += dtR;
   if (uiAcc > 0.5) { uiAcc = 0; renderKPIs(); renderAlerts(); renderInspector(false); }
@@ -2279,7 +2458,7 @@ function frame(now) {
 }
 setTimeout(() => {
   warmup(); syncControls(); computeCoverage(); applyLayers(); resize();
-  renderKPIs(); renderSchedule(); renderAlerts();
+  renderKPIs(); renderSchedule(); renderAlerts(); renderHealthSummary();
   $('#loading').hidden = true;
   requestAnimationFrame(t => { last = t; frame(t); });
 }, 20);
