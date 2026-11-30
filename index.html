@@ -277,6 +277,7 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
         <button class="btn" data-view="gate">Gate</button>
         <button class="btn" data-view="anchor">Anchorage</button>
         <button class="btn" data-view="plan">Plan</button>
+        <button class="btn" data-view="aerial">Aerial</button>
       </div>
     </section>
     <section class="blk">
@@ -604,7 +605,7 @@ const GATE_LANES = LOC.gateLanes;
 const CAUSEWAYS = WD ? [-HALF * 0.62, 0, HALF * 0.62].map(Math.round) : [];
 const nearCauseway = x => CAUSEWAYS.reduce((a, c) => Math.abs(c - x) < Math.abs(a - x) ? c : a, CAUSEWAYS[0]);
 const GATE_LANE_X = i => 110 + i * 13;
-const POOL_SPOT = i => ({ x: -462 + (i % 15) * 9, z: 288 + Math.floor(i / 15) * 9 });
+const POOL_SPOT = i => ({ x: (LOC.offshore ? 292 : -462) + (i % 15) * 9, z: 288 + Math.floor(i / 15) * 9 });   // Penang: truck park on the east side, CFS by the office
 const VESSEL_NAMES = ['Meridian Star', 'Selat Pioneer', 'Andaman Crest', 'Kestrel Bay', 'Orient Halcyon', 'Coral Vantage', 'Lumen Trader', 'Pacific Ardent', 'Northern Lyra', 'Sunda Express', 'Teak Horizon', 'Monsoon Spirit', 'Azure Harbinger', 'Celadon Wave', 'Iron Heron', 'Bayan Voyager', 'Jade Corsair', 'Straits Endeavour', 'Silver Kingfisher', 'Gulf Sentinel'];
 const SERVICES = ['AEX2', 'IAX', 'FEX4', 'CIX', 'SEA3', 'ME1', 'AUS2', 'RSX'];
 const DEFAULT_P = { trucks: LOC.trucks, cranesPerVessel: 4, craneRate: 28, arrivalHrs: 9, gateLanes: Math.min(4, GATE_LANES), gateDemand: 1 };
@@ -930,7 +931,7 @@ function fmtDT(t) { return `${fmtDay(t).replace(/^\w+ /, '')} ${fmtTime(t)}`; }
 /* ================= Boot the simulation with a warm-up so history and berths are realistic ================= */
 const Sim = makeSim(LOC.id === 'penang' ? 20261130 : hashSeed(LOC.id), -20 * 3600);
 spawnSchedule(Sim, P);
-function warmup() { while (Sim.t < 6 * 3600) step(Sim, P, 2); Sim.alertLog = Sim.alertLog.slice(0, 6); }
+function warmup() { while (Sim.t < 9.5 * 3600) step(Sim, P, 2); /* start mid-morning, in daylight */ Sim.alertLog = Sim.alertLog.slice(0, 6); }
 
 /* ================= Forecast: clone + fast-forward ================= */
 function forecast(params, hours = 24) {
@@ -1043,16 +1044,57 @@ if (WD) {
   }
 }
 
+const BOX_COLORS_RAIL = [0x2f5d8c, 0x8f2d2a, 0x2c7a6b, 0xc9822c, 0xd9d6cf, 0x6b6f72];
 // buildings
 function building(w, h, d, x, z, col = 0xc9cdc8) { const m = new THREE.Mesh(box(w, h, d), M(col)); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; }
-building(70, 18, 26, -250, 318, 0xd4d7d2); building(60, 5, 26, -250, 318 + 0.01, 0x3d6a7d).position.y = 20.5;
-building(90, 14, 34, 380, 312, 0xb9bdb6);
+if (!LOC.offshore) { building(70, 18, 26, -250, 318, 0xd4d7d2); building(60, 5, 26, -250, 318 + 0.01, 0x3d6a7d).position.y = 20.5; building(90, 14, 34, 380, 312, 0xb9bdb6); }
 building(36, 9, 18, 40, 315, 0xd9d3c4);
 const canopy = building(140, 1.5, 22, 168, 330, 0xe6e9ea); canopy.position.y = 8;
 for (let i = 0; i < 11; i++) { const p = building(0.8, 8, 0.8, 104 + i * 13, 320); const q = p.clone(); q.position.z = 340; scene.add(q); }
 const booths = new THREE.InstancedMesh(box(2.2, 3, 3), M(0x3d6a7d), GATE_LANES);
 for (let i = 0; i < GATE_LANES; i++) { const o = new THREE.Object3D(); o.position.set(GATE_LANE_X(i) + 5.5, 1.5, 330); o.updateMatrix(); booths.setMatrixAt(i, o.matrix); } scene.add(booths);
 
+// Penang landside details seen in the aerial photos: port office building, white-roof CFS warehouses, rail line with a container train
+if (LOC.offshore) {
+  // office: banded glass facade, roof garden
+  const fc = document.createElement('canvas'); fc.width = 256; fc.height = 256; const fg = fc.getContext('2d');
+  fg.fillStyle = '#e4e7e4'; fg.fillRect(0, 0, 256, 256);
+  for (let r = 0; r < 7; r++) { fg.fillStyle = '#3e6f86'; fg.fillRect(0, 18 + r * 34, 256, 18); fg.fillStyle = 'rgba(255,255,255,.25)'; for (let c = 0; c < 16; c++) fg.fillRect(c * 16 + 1, 18 + r * 34, 1, 18); }
+  const ft = new THREE.CanvasTexture(fc); ft.encoding = THREE.sRGBEncoding; ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(3, 1);
+  const facade = new THREE.MeshStandardMaterial({ map: ft, roughness: 0.5, metalness: 0.2 }), roof = M(0x5f8f4e);
+  const office = new THREE.Mesh(box(80, 26, 30), [facade, facade, roof, facade, facade, facade]); office.position.set(-250, 13, 320); office.castShadow = office.receiveShadow = true; scene.add(office);
+  const wing = new THREE.Mesh(box(30, 16, 22), [facade, facade, roof, facade, facade, facade]); wing.position.set(-195, 8, 324); wing.castShadow = true; scene.add(wing);
+  // CFS warehouses with white barrel-vault roofs
+  const wall = M(0xd9dcd8), roofW = new THREE.MeshStandardMaterial({ color: 0xf4f6f6, roughness: 0.45, metalness: 0.1, side: THREE.DoubleSide });
+  for (const [x, len] of [[-440, 110], [470, 110]]) {
+    const depth = 40, wallH = 9;
+    const body = new THREE.Mesh(box(len, wallH, depth), wall); body.position.set(x, wallH / 2, 312); body.castShadow = body.receiveShadow = true; scene.add(body);
+    for (const dz of [-depth / 4, depth / 4]) {
+      const vault = new THREE.Mesh(new THREE.CylinderGeometry(depth / 4, depth / 4, len, 24, 1, true, 0, Math.PI), roofW);
+      vault.rotation.z = Math.PI / 2; vault.rotation.y = 0; vault.position.set(x, wallH, 312 + dz); vault.castShadow = true; scene.add(vault);
+    }
+    const apron = new THREE.Mesh(box(len, 1.2, 6), M(0xb8bcbc)); apron.position.set(x, 0.6, 312 - depth / 2 - 3); scene.add(apron);   // loading dock
+  }
+  // rail line along the landside edge: two tracks with sleepers, and a container train on the outer track
+  const RZ = [345.5, 350.5], rx0 = -HALF + 12, rx1 = HALF - 12, rlen = rx1 - rx0;
+  const ballast = new THREE.Mesh(box(rlen, 0.4, 11), M(0x5a5550, { roughness: 1 })); ballast.position.set((rx0 + rx1) / 2, 0.2, 348); ballast.receiveShadow = true; scene.add(ballast);
+  const steel = M(0xa9adb0, { metalness: 0.6, roughness: 0.4 });
+  for (const z of RZ) for (const dz of [-0.75, 0.75]) { const r = new THREE.Mesh(box(rlen, 0.25, 0.18), steel); r.position.set((rx0 + rx1) / 2, 0.55, z + dz); scene.add(r); }
+  const nSl = Math.floor(rlen / 1.6) * 2, sl = new THREE.InstancedMesh(box(0.35, 0.18, 2.6), M(0x4a3f36), nSl); let k = 0;
+  for (const z of RZ) for (let i = 0; i < nSl / 2; i++) { const o = new THREE.Object3D(); o.position.set(rx0 + i * 1.6, 0.45, z); o.updateMatrix(); sl.setMatrixAt(k++, o.matrix); }
+  scene.add(sl);
+  const nW = 26, wag = new THREE.InstancedMesh(box(13.6, 1.2, 2.7), M(0x3b2f2a), nW), cont = new THREE.InstancedMesh(box(12.1, 2.6, 2.44), M(0xffffff, { roughness: 0.6 }), nW);
+  const loco = new THREE.Mesh(box(18, 4.2, 3), M(0xd0a020)); loco.position.set(rx0 + 30, 2.7, RZ[1]); loco.castShadow = true; scene.add(loco);
+  for (let i = 0; i < nW; i++) {
+    const o = new THREE.Object3D(); o.position.set(rx0 + 50 + i * 14.4, 1.2, RZ[1]); o.updateMatrix(); wag.setMatrixAt(i, o.matrix);
+    o.position.y = 3.1; o.updateMatrix(); cont.setMatrixAt(i, o.matrix); cont.setColorAt(i, new THREE.Color(BOX_COLORS_RAIL[i % BOX_COLORS_RAIL.length]));
+  }
+  wag.castShadow = cont.castShadow = true; scene.add(wag, cont);
+  // the highway outside the fence gets lane markings
+  const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(6, 0.4), new THREE.MeshBasicMaterial({ color: 0xe8e2c8 }), 260);
+  for (let i = 0; i < 260; i++) { const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2; o.position.set(-1300 + i * 10, -0.35, 372); o.updateMatrix(); dash.setMatrixAt(i, o.matrix); }
+  scene.add(dash);
+}
 // light masts
 const lampMat = new THREE.MeshStandardMaterial({ color: 0x332211, emissive: 0xffb347, emissiveIntensity: 0.1 });
 const mastGeo = new THREE.CylinderGeometry(0.45, 0.7, 34, 6), headGeo = box(5, 1.2, 5);
@@ -1489,6 +1531,7 @@ function placeLabel(el, x, y, z, show) {
 const VIEWS = {
   overview: [[-430 * SCALE, 330 * SCALE, -470 * SCALE - WD * 0.6], [0, 0, 110 - WD * 0.5]],
   quay: [[-120, 95, -230 - WD], [30, 15, 10 - WD]],
+  aerial: [[420 * SCALE, 360 * SCALE, 820], [-60, 0, 40 - WD * 0.3]],   // from the landside, like the aerial photos
   yard: [[260, 240, -10], [0, 0, 175]],
   gate: [[360, 120, 470], [170, 0, 315]],
   anchor: [[-300, 260, -150], [0, 0, -520]],
