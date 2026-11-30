@@ -1,0 +1,22 @@
+{
+  "port": 8080,
+  "go2rtc": "http://127.0.0.1:1984",
+
+  "dahua": {
+    "gate1": { "host": "192.168.1.108", "user": "admin", "pass": "CHANGE_ME", "channel": 1 },
+    "quay-north": { "host": "192.168.1.109", "user": "admin", "pass": "CHANGE_ME", "channel": 1 }
+  },
+
+  "mimosa": {
+    "admin-link": {
+      "host": "192.168.1.20",
+      "community": "public",
+      "ifIndex": 1,
+      "signalOid": "",
+      "signalDivisor": 1,
+      "snrOid": "",
+      "snrDivisor": 1,
+      "peersOid": ""
+    }
+  }
+}

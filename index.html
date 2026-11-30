@@ -147,6 +147,21 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;text-align:right;font-family:var(
 .bar i{display:block;height:100%}
 select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:5px 6px}
 
+/* Live feeds, camera view, antennas */
+.feedbox{background:#05090b;border:1px solid var(--line);border-radius:6px;min-height:60px;display:grid;place-items:center;overflow:hidden}
+.feedbox img,.feedbox video{display:block;width:100%;height:auto}
+.feedbox .muted{padding:14px;font-size:11.5px;text-align:center}
+.status{font-size:11.5px;line-height:1.4}
+.status.ok{color:var(--ok)} .status.err{color:var(--crit)} .status.warn{color:var(--warn)}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.field input,.field select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:6px 8px;color:var(--fg);width:100%}
+.through{position:absolute;inset:0;pointer-events:none}
+.through-frame{position:absolute;outline:2px solid var(--sea);box-shadow:0 0 0 9999px rgba(4,9,11,.55)}
+.through-frame img,.through-frame video{width:100%;height:100%;object-fit:fill;display:block}
+.through-bar{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:rgba(9,17,21,.88);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12px;pointer-events:auto}
+.through-bar label{display:flex;gap:6px;align-items:center}
+.through-bar .btn{margin-left:auto}
+
 /* Locations */
 .locbar{display:flex;align-items:center;gap:6px}
 .locbar select{max-width:220px;padding:6px 8px}
@@ -223,7 +238,22 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
         <label><input type="checkbox" id="L_heat"> Yard utilisation heatmap</label>
         <label><input type="checkbox" id="L_cctv"> CCTV coverage</label>
         <label><input type="checkbox" id="L_blind"> CCTV blind spots</label>
+        <label><input type="checkbox" id="L_proj" checked> Live camera feeds in 3D</label>
+        <label><input type="checkbox" id="L_ants" checked> Antennas</label>
         <label><input type="checkbox" id="L_labels" checked> Labels</label>
+      </div>
+    </section>
+    <section class="blk">
+      <h2>Site image</h2>
+      <p class="note" id="siteHint">Upload an aerial photo, drone shot or site plan of this location. It is laid on the ground under the 3D terminal so you can line the model up with the real site.</p>
+      <div class="btnrow"><label class="btn" style="cursor:pointer">Upload image<input type="file" id="siteFile" accept="image/*" hidden></label><button class="btn danger" id="siteClear">Remove</button></div>
+      <div id="siteCtl" hidden>
+        <div class="ctl"><label for="s_opacity">Opacity</label><output id="so_opacity"></output><input type="range" id="s_opacity" min="0" max="1" step="0.05"></div>
+        <div class="ctl"><label for="s_width">Image width</label><output id="so_width"></output><input type="range" id="s_width" min="100" max="4000" step="5"></div>
+        <div class="ctl"><label for="s_x">Move along quay</label><output id="so_x"></output><input type="range" id="s_x" min="-1500" max="1500" step="1"></div>
+        <div class="ctl"><label for="s_z">Move inland</label><output id="so_z"></output><input type="range" id="s_z" min="-600" max="900" step="1"></div>
+        <div class="ctl"><label for="s_rot">Rotate</label><output id="so_rot"></output><input type="range" id="s_rot" min="-180" max="180" step="0.5"></div>
+        <p class="note">Tip: switch to the Plan view and lower the opacity to match quay edges and yard blocks.</p>
       </div>
     </section>
   </aside>
@@ -231,7 +261,11 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
   <main class="stage" id="stage">
     <canvas id="c" aria-label="3D view of the container terminal"></canvas>
     <div id="labels"></div>
-    <div class="mode-banner" id="placeBanner" hidden>Click the terminal to place a camera <button id="placeCancel">Cancel</button></div>
+    <div class="mode-banner" id="placeBanner" hidden><span id="placeTxt">Click the terminal to place a camera</span> <button id="placeCancel">Cancel</button></div>
+    <div class="through" id="through" hidden>
+      <div class="through-frame" id="throughFrame"></div>
+      <div class="through-bar"><b id="throughName"></b><label>Real image <input type="range" id="throughOp" min="0" max="1" step="0.05" value="0.5"></label><span class="muted">Adjust heading, height, tilt and FOV in the panel until the model lines up</span><button class="btn" id="throughExit">Exit camera view</button></div>
+    </div>
     <div class="hud">
       <div class="legend">
         <span><i style="background:#5cc98a"></i>Working</span>
@@ -295,6 +329,12 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
         <button class="btn" id="addCam">Place camera</button>
       </div>
       <p class="note" id="covNote"></p>
+      <h2 style="margin-top:4px">Antennas</h2>
+      <div class="btnrow" style="align-items:center">
+        <select id="antType" aria-label="Antenna type"><option value="link">Point-to-point radio link</option><option value="ap">Wi-Fi access point</option><option value="lte">Private LTE / 5G cell</option></select>
+        <button class="btn" id="addAnt">Place antenna</button>
+      </div>
+      <p class="note">Click an antenna to connect it to a Mimosa radio through the local proxy, or to any status URL. Until then it shows simulated status.</p>
     </div>
     <div class="pane insp" id="p_insp" hidden>
       <div class="empty" id="inspEmpty">Click a vessel, quay crane, yard block or camera in the 3D view to inspect it.</div>
@@ -668,6 +708,7 @@ function evalAlerts(S, p) {
   const q = S.gate.queue.length;
   if (q > 18) want.gate = { sev: q > 40 ? 'crit' : 'warn', title: `Gate queue ${q} trucks`, detail: `In-gate lanes saturated (${p.gateLanes} open). Consider opening more lanes or pre-advising slots.`, focus: { kind: 'gate' } };
   for (const b of S.blocks) if (b.fill / BLK_CAP > 0.92) want['b' + b.id] = { sev: 'warn', title: `Block ${b.id} at ${Math.round(b.fill / BLK_CAP * 100)}%`, detail: 'Stacking density high; rehandles and RTG cycle times will climb.', focus: { kind: 'block', id: b.id } };
+  if (S === Sim) for (const a of ants) if (a.api && a.tm && !a.tm.online && a.tm.at) want['a' + a.id] = { sev: 'crit', title: `${a.name} offline`, detail: `${a.tm.err || 'Reports down'}. ${a.mode === 'mimosa' ? 'Check the radio and the local proxy.' : 'Check the status URL.'}`, focus: { kind: 'ant', id: a.id } };
   const yu = yardUtil(S); if (yu > 0.84) want.yard = { sev: 'crit', title: `Yard utilisation ${Math.round(yu * 100)}%`, detail: 'Above the 84% working limit. Expect slower truck turnaround.', focus: { kind: 'view', id: 'yard' } };
   for (const v of S.vessels) if (v.state === 'anchored' && t - v.arr > 3 * 3600) want['w' + v.id] = { sev: 'warn', title: `${v.name} waiting ${((t - v.arr) / 3600).toFixed(1)} h`, detail: 'At anchorage with no free berth.', focus: { kind: 'vessel', id: v.id } };
   for (const k in want) if (!S.alerts[k]) { S.alerts[k] = { ...want[k], key: k, since: t }; S.alertLog.unshift({ ...want[k], key: k, t, cleared: false }); }
@@ -901,7 +942,7 @@ selRing.rotation.x = -Math.PI / 2; selRing.visible = false; selRing.renderOrder 
 /* ================= CCTV planning layer ================= */
 const CAM_TYPES = { BUL: { name: 'Bullet', fov: 60, range: 110 }, PAN: { name: 'Panoramic', fov: 180, range: 70 }, FSH: { name: 'Fisheye 360°', fov: 360, range: 34 } };
 const cams = []; let camSeq = 0;
-function addCam(type, x, z, yawDeg) { const c = { id: type + '-' + String(++camSeq).padStart(2, '0'), type, x, z, yaw: yawDeg }; cams.push(c); buildCamGfx(c); return c; }
+function addCam(type, x, z, yawDeg) { const c = camCal({ id: type + '-' + String(++camSeq).padStart(2, '0'), type, x, z, yaw: yawDeg }); cams.push(c); buildCamGfx(c); saveCams(); return c; }
 const camGroup = new THREE.Group(); scene.add(camGroup); camGroup.visible = false;
 const camPoleGroup = new THREE.Group(); scene.add(camPoleGroup); camPoleGroup.visible = false;
 const coneMat = new THREE.MeshBasicMaterial({ color: 0x57b6c9, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
@@ -917,13 +958,271 @@ function buildCamGfx(c) {
   pole.position.set(c.x, 0, c.z); pole.traverse(o => o.userData.pick = pole); pole.userData = { kind: 'cam', id: c.id }; camPoleGroup.add(pole);
   c.gfx = { cone, pole };
 }
-function removeCam(id) { const i = cams.findIndex(c => c.id === id); if (i < 0) return; const c = cams[i]; camGroup.remove(c.gfx.cone); camPoleGroup.remove(c.gfx.pole); cams.splice(i, 1); scheduleCoverage(); }
-// starting layout: apron panoramics, yard intersections, gate bullets
-{ const n = Math.round((HALF * 2 - 166) / 125) + 1; for (let i = 0; i < n; i++) addCam('PAN', -(HALF - 83) + i * 125, 48, -90); }
-CORRIDORS.slice(1, 7).forEach((x, i) => addCam('FSH', x, i % 2 ? 120 : 220, 0));
-CORRIDORS.slice(1, 7).forEach((x, i) => addCam('BUL', x, MAIN_Z + 4, 90 + (i % 2 ? 12 : -12)));
-[[-300, NORTH_Z + 3, 0], [300, NORTH_Z + 3, 180], [60, 300, -20]].forEach(([x, z, y]) => addCam('BUL', x, z, y));
-addCam('BUL', 300, 345, 180); addCam('PAN', 40, 340, -90);
+function removeCam(id) {
+  const i = cams.findIndex(c => c.id === id); if (i < 0) return; const c = cams[i];
+  camGroup.remove(c.gfx.cone); camPoleGroup.remove(c.gfx.pole); dropCamImage(c); cams.splice(i, 1); scheduleCoverage(); saveCams();
+}
+
+/* ================= Uploaded images: browser storage (IndexedDB, falls back to memory) ================= */
+const blobStore = (() => {
+  const mem = {}; let dbP = null;
+  const open = () => dbP || (dbP = new Promise((res, rej) => { const r = indexedDB.open('vai-twin', 1); r.onupgradeneeded = () => r.result.createObjectStore('blobs'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const q = fn(d.transaction('blobs', mode).objectStore('blobs')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); };
+  return {
+    async get(k) { try { const v = await tx('readonly', s => s.get(k)); return v ?? mem[k]; } catch (e) { return mem[k]; } },
+    async set(k, v) { mem[k] = v; try { await tx('readwrite', s => s.put(v, k)); } catch (e) {} },
+    async del(k) { delete mem[k]; try { await tx('readwrite', s => s.delete(k)); } catch (e) {} },
+  };
+})();
+// Downscale big photos so they fit GPU limits and storage
+function shrinkImage(file, max = 4096) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      if (k === 1) { URL.revokeObjectURL(url); res(file); return; }
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+      cv.toBlob(b => b ? res(b) : rej(new Error('encode')), 'image/jpeg', 0.9);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Not an image this browser can read')); };
+    img.src = url;
+  });
+}
+function blobTexture(blob) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob);
+    new THREE.TextureLoader().load(url, t => { t.userData.url = url; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); res(t); }, undefined, () => { URL.revokeObjectURL(url); rej(new Error('Could not load image')); });
+  });
+}
+function freeTexture(t) { if (!t) return; if (t.userData.url) URL.revokeObjectURL(t.userData.url); t.dispose(); }
+
+/* ================= Site image: aerial or plan photo under the 3D terminal ================= */
+const SITE_KEY = 'vai-twin.site.' + LOC.id;
+const site = { tex: null, mesh: null, aspect: 1, p: { width: HALF * 2, x: 0, z: 175, rot: 0, opacity: 0.85 } };
+try { Object.assign(site.p, JSON.parse(store.get(SITE_KEY) || '{}')); } catch (e) {}
+function placeSite() {
+  if (!site.mesh) return;
+  site.mesh.scale.set(site.p.width, site.p.width / site.aspect, 1);
+  site.mesh.position.set(site.p.x, 0.25, site.p.z); site.mesh.rotation.set(-Math.PI / 2, 0, -site.p.rot * Math.PI / 180);
+  site.mesh.material.opacity = site.p.opacity;
+}
+async function setSiteBlob(blob) {
+  const tex = await blobTexture(blob); tex.encoding = THREE.sRGBEncoding;
+  if (site.mesh) { scene.remove(site.mesh); site.mesh.material.dispose(); }
+  freeTexture(site.tex); site.tex = tex; site.aspect = tex.image.width / tex.image.height;
+  site.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  site.mesh.renderOrder = 1; scene.add(site.mesh); placeSite(); renderSiteUI();
+}
+function saveSite() { store.set(SITE_KEY, JSON.stringify(site.p)); }
+async function clearSite() {
+  if (site.mesh) { scene.remove(site.mesh); site.mesh.material.dispose(); site.mesh = null; }
+  freeTexture(site.tex); site.tex = null; await blobStore.del('site:' + LOC.id); renderSiteUI();
+}
+function renderSiteUI() {
+  $('#siteCtl').hidden = !site.mesh; $('#siteHint').hidden = !!site.mesh;
+  for (const k of ['width', 'x', 'z', 'rot', 'opacity']) { const el = $('#s_' + k); el.value = site.p[k]; $('#so_' + k).textContent = k === 'opacity' ? Math.round(site.p[k] * 100) + '%' : k === 'rot' ? site.p[k] + '°' : site.p[k] + ' m'; }
+}
+
+/* ================= Real CCTV feeds: each camera can show an uploaded image or a live source, calibrated and projected into 3D ================= */
+const CAMS_KEY = 'vai-twin.cams.' + LOC.id;
+const LENS_DEFAULT = { BUL: { tilt: 18, lfov: 60 }, PAN: { tilt: 25, lfov: 100 }, FSH: { tilt: 70, lfov: 110 } };
+const SRC_KINDS = { none: 'No feed', upload: 'Uploaded image', snapshot: 'Snapshot URL (polled)', mjpeg: 'MJPEG stream URL', hls: 'HLS stream (.m3u8)', video: 'Video URL (mp4/webm)', dahua: 'Dahua snapshot (local proxy)', dahuaLive: 'Dahua live video (go2rtc)' };
+const camCal = c => { const d = LENS_DEFAULT[c.type]; c.h ??= 14; c.tilt ??= d.tilt; c.lfov ??= d.lfov; c.op ??= 0.9; c.src ??= { kind: c.img ? 'upload' : 'none', url: '', every: 5 }; return c; };
+const projGroup = new THREE.Group(); scene.add(projGroup);
+const projGeo = new THREE.PlaneGeometry(1, 1);
+const PROJ_VS = 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+const PROJ_FS = 'uniform sampler2D map; uniform mat4 pv; uniform vec3 cpos; uniform float opacity; uniform float range; varying vec3 vW;' +
+  'void main(){ vec4 c = pv * vec4(vW,1.0); if (c.w <= 0.0) discard; vec3 n = c.xyz / c.w; if (abs(n.x) > 1.0 || abs(n.y) > 1.0) discard;' +
+  ' vec2 uv = n.xy * 0.5 + 0.5; float e = smoothstep(0.0, 0.04, min(min(uv.x, 1.0-uv.x), min(uv.y, 1.0-uv.y)));' +
+  ' float d = distance(vW.xz, cpos.xz); float f = 1.0 - smoothstep(range * 0.8, range, d);' +
+  ' gl_FragColor = vec4(texture2D(map, uv).rgb, opacity * e * f); }';
+const lensCam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 2000);
+function poseLens(c, lc, aspect, vfovDeg) {
+  const yaw = c.yaw * Math.PI / 180, tilt = c.tilt * Math.PI / 180;
+  lc.position.set(c.x, c.h, c.z);
+  lc.lookAt(c.x + Math.cos(yaw) * Math.cos(tilt), c.h - Math.sin(tilt), c.z + Math.sin(yaw) * Math.cos(tilt));
+  lc.aspect = aspect; lc.fov = vfovDeg ?? 2 * Math.atan(Math.tan(c.lfov * Math.PI / 360) / aspect) * 180 / Math.PI;
+  lc.updateProjectionMatrix(); lc.updateMatrixWorld();
+}
+const mediaAspect = el => el.tagName === 'VIDEO' ? (el.videoWidth && el.videoWidth / el.videoHeight) : (el.naturalWidth && el.naturalWidth / el.naturalHeight);
+function updateProjection(c) {
+  const L = c.live; if (!L || !L.mesh) return;
+  L.aspect = mediaAspect(L.el) || L.aspect || 16 / 9;
+  poseLens(c, lensCam, L.aspect);
+  const u = L.mat.uniforms;
+  u.pv.value.multiplyMatrices(lensCam.projectionMatrix, lensCam.matrixWorldInverse);
+  u.cpos.value.set(c.x, c.h, c.z); u.opacity.value = c.op;
+  const R = Math.min(420, c.h / Math.tan(Math.max(2, c.tilt - c.lfov / 3) * Math.PI / 180) + 40);
+  u.range.value = R; L.mesh.scale.set(R * 2, R * 2, 1); L.mesh.position.set(c.x, 0.5, c.z);
+}
+// Build the GPU side once the media can be read; cross-origin feeds without CORS still preview in the panel
+function attachTexture(c) {
+  const L = c.live; if (!L || L.mesh || !L.webgl) return;
+  // Images go through a canvas at their natural size: three.js sizes an <img> texture by its on-screen size, which breaks once it is shown in the panel
+  let tex;
+  if (L.el.tagName === 'VIDEO') tex = new THREE.VideoTexture(L.el);
+  else { L.cv = document.createElement('canvas'); tex = new THREE.CanvasTexture(L.cv); }
+  tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, pv: { value: new THREE.Matrix4() }, cpos: { value: new THREE.Vector3() }, opacity: { value: 1 }, range: { value: 100 } }, vertexShader: PROJ_VS, fragmentShader: PROJ_FS, transparent: true, depthWrite: false });
+  const mesh = new THREE.Mesh(projGeo, mat); mesh.rotation.x = -Math.PI / 2; mesh.renderOrder = 4; mesh.frustumCulled = false; mesh.visible = layers.proj; projGroup.add(mesh);
+  Object.assign(L, { tex, mat, mesh }); refreshImgTex(L); updateProjection(c);
+}
+function refreshImgTex(L) {
+  if (!L || !L.cv || !L.tex) return;
+  const w = L.el.naturalWidth, h = L.el.naturalHeight; if (!w || !h) return;
+  if (L.cv.width !== w || L.cv.height !== h) {
+    L.cv.width = w; L.cv.height = h; L.tex.dispose();
+    L.tex = new THREE.CanvasTexture(L.cv); L.tex.minFilter = THREE.LinearFilter; L.tex.generateMipmaps = false; L.mat.uniforms.map.value = L.tex;
+  }
+  try { L.cv.getContext('2d').drawImage(L.el, 0, 0, w, h); L.tex.needsUpdate = true; } catch (e) { /* cross-origin frame */ }
+}
+function stopCamSource(c) {
+  const L = c.live; if (!L) return;
+  clearInterval(L.timer); if (L.hls) L.hls.destroy();
+  if (L.el.tagName === 'VIDEO') { L.el.pause(); L.el.removeAttribute('src'); L.el.load(); } else L.el.src = '';
+  if (L.blobUrl) URL.revokeObjectURL(L.blobUrl);
+  if (L.mesh) { projGroup.remove(L.mesh); L.mat.dispose(); L.tex.dispose(); }
+  L.el.remove(); c.live = null;
+}
+let hlsLib = null;
+function loadHls() { return hlsLib || (hlsLib = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js'; s.onload = () => res(window.Hls); s.onerror = () => rej(new Error('Could not load the HLS player')); document.head.appendChild(s); })); }
+const bust = u => u + (u.includes('?') ? '&' : '?') + '_t=' + Date.now();
+async function startCamSource(c) {
+  stopCamSource(c);
+  const s = c.src; if (!s || s.kind === 'none') { renderLiveBits(); return; }
+  if (s.kind !== 'upload' && !s.url) { renderLiveBits(); return; }
+  // Dahua sources go through the local proxy (server/proxy.js), which adds digest auth and CORS
+  const kind = s.kind === 'dahua' ? 'snapshot' : s.kind === 'dahuaLive' ? 'mjpeg' : s.kind;
+  const url = s.kind === 'dahua' ? 'api/dahua/' + encodeURIComponent(s.url) + '/snapshot' : s.kind === 'dahuaLive' ? 'api/go2rtc/api/stream.mjpeg?src=' + encodeURIComponent(s.url) : s.url;
+  const isVid = kind === 'hls' || kind === 'video';
+  const el = document.createElement(isVid ? 'video' : 'img');
+  el.className = 'feed';
+  const L = c.live = { el, kind, status: 'connecting', webgl: true, last: 0, aspect: 16 / 9 };
+  const ok = () => { if (c.live !== L) return; L.status = 'live'; L.last = Date.now(); L.err = ''; attachTexture(c); refreshImgTex(L); updateProjection(c); renderLiveBits(); };
+  const fail = msg => { if (c.live !== L) return; L.status = 'error'; L.err = msg; renderLiveBits(); };
+  if (isVid) {
+    Object.assign(el, { muted: true, autoplay: true, playsInline: true, loop: kind === 'video', crossOrigin: 'anonymous' });
+    el.addEventListener('loadeddata', ok); el.addEventListener('timeupdate', () => { L.last = Date.now(); });
+    el.addEventListener('error', () => fail('The video could not be played. Check the URL and that the server allows cross-origin (CORS) access.'));
+    if (kind === 'hls' && !el.canPlayType('application/vnd.apple.mpegurl')) {
+      try { const Hls = await loadHls(); if (c.live !== L) return; L.hls = new Hls(); L.hls.loadSource(url); L.hls.attachMedia(el); L.hls.on(Hls.Events.ERROR, (e, d) => { if (d.fatal) fail('HLS stream error: ' + d.details); }); }
+      catch (e) { fail(e.message); }
+    } else el.src = url;
+    el.play().catch(() => {});
+  } else {
+    el.crossOrigin = 'anonymous';
+    el.onload = ok;
+    el.onerror = () => {
+      if (L.webgl && kind !== 'upload') { L.webgl = false; el.removeAttribute('crossorigin'); el.src = kind === 'snapshot' ? bust(url) : url; L.note = 'Showing in the panel only: the server does not allow cross-origin (CORS) access, so it cannot be projected into 3D.'; return; }
+      fail(kind === 'upload' ? 'The saved image could not be read.' : s.kind === 'dahua' ? 'No snapshot from the camera. Check that the local proxy is running (node server/proxy.js) and the camera ID, address and login in server/config.json.' : s.kind === 'dahuaLive' ? 'No video from go2rtc. Check that go2rtc is running, has a stream with this name, and that the local proxy is running.' : 'No image from that URL. Check it opens in a browser tab on this computer.');
+    };
+    if (kind === 'upload') {
+      const b = await blobStore.get('cam:' + LOC.id + ':' + c.id); if (c.live !== L) return;
+      if (!b) { fail('No image uploaded yet.'); return; }
+      L.blobUrl = URL.createObjectURL(b); el.src = L.blobUrl;
+    } else if (kind === 'snapshot') {
+      el.src = bust(url);
+      L.timer = setInterval(() => { el.src = bust(url); }, Math.max(1, +s.every || 5) * 1000);
+    } else el.src = url;   // MJPEG: the browser keeps the <img> updating
+  }
+  renderLiveBits();
+}
+// MJPEG frames arrive inside one <img>; re-upload them to the GPU a few times a second
+let mjpegTick = 0;
+function tickFeeds(dt) {
+  mjpegTick += dt; if (mjpegTick < 0.12) return; mjpegTick = 0;
+  for (const c of cams) { const L = c.live; if (L && L.tex && L.kind === 'mjpeg' && L.el.complete) { refreshImgTex(L); L.last = Date.now(); } }
+}
+let camsLoaded = false;
+function saveCams() { if (camsLoaded) store.set(CAMS_KEY, JSON.stringify(cams.map(c => ({ id: c.id, type: c.type, x: +(+c.x).toFixed(1), z: +(+c.z).toFixed(1), yaw: +(+c.yaw).toFixed(1), h: c.h, tilt: c.tilt, lfov: c.lfov, op: c.op, src: c.src })))); }
+function loadCams() {
+  let a = null; try { a = JSON.parse(store.get(CAMS_KEY)); } catch (e) {}
+  if (!Array.isArray(a) || !a.length) return false;
+  for (const s of a) { if (!CAM_TYPES[s.type]) continue; const c = camCal({ ...s }); cams.push(c); buildCamGfx(c); const n = +String(c.id).split('-').pop(); if (n > camSeq) camSeq = n; }
+  return true;
+}
+function dropCamImage(c) { stopCamSource(c); if (c.src && c.src.kind === 'upload') blobStore.del('cam:' + LOC.id + ':' + c.id); }
+
+/* ================= Antennas: wireless APs, radio links, LTE/5G cells. Live status from an HTTP API, simulated until one is set ================= */
+const ANT_KEY = 'vai-twin.ants.' + LOC.id;
+const ANT_KINDS = { ap: 'Wi-Fi access point', link: 'Point-to-point radio link', lte: 'Private LTE / 5G cell' };
+const ants = []; let antSeq = 0;
+const antGroup = new THREE.Group(); scene.add(antGroup);
+const antMastGeo = new THREE.CylinderGeometry(0.3, 0.5, 24, 6), antHeadGeo = new THREE.ConeGeometry(1.6, 4, 8), antRingGeo = new THREE.RingGeometry(3.2, 4.2, 32);
+function buildAntGfx(a) {
+  if (a.gfx) antGroup.remove(a.gfx.g);
+  const g = new THREE.Group();
+  const mast = new THREE.Mesh(antMastGeo, M(0xb9c1c4)); mast.position.y = 12; g.add(mast);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x5cc98a, emissive: 0x5cc98a, emissiveIntensity: 0.9 });
+  const head = new THREE.Mesh(antHeadGeo, headMat); head.position.y = 26; g.add(head);
+  const ring = new THREE.Mesh(antRingGeo, new THREE.MeshBasicMaterial({ color: 0x5cc98a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.6; g.add(ring);
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(6, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 18; g.add(hit);
+  g.position.set(a.x, 0, a.z); g.userData = { kind: 'ant', id: a.id }; g.traverse(o => o.userData.pick = g);
+  antGroup.add(g); a.gfx = { g, headMat, ring };
+  a.lbl ??= mkLabel('');
+}
+function addAnt(kind, x, z, name) {
+  const a = { id: 'ANT-' + String(++antSeq).padStart(2, '0'), kind, x, z, name: name || '', api: '', every: 15 };
+  a.name ||= a.id; ants.push(a); a.tm = simTelemetry(a, true); buildAntGfx(a); saveAnts(); return a;
+}
+function removeAnt(id) { const i = ants.findIndex(a => a.id === id); if (i < 0) return; const a = ants[i]; antGroup.remove(a.gfx.g); a.lbl.remove(); ants.splice(i, 1); saveAnts(); }
+let antsLoaded = false;
+function saveAnts() { if (antsLoaded) store.set(ANT_KEY, JSON.stringify(ants.map(a => ({ id: a.id, kind: a.kind, x: +a.x.toFixed(1), z: +a.z.toFixed(1), name: a.name, mode: a.mode, ref: a.ref, api: a.api, every: a.every })))); }
+function simTelemetry(a, init) {
+  const p = a.tm && a.tm.source === 'simulated' ? a.tm : { signal: -58 - Math.random() * 8, clients: Math.round(10 + Math.random() * 25), mbps: 120 + Math.random() * 200 };
+  const sig = clamp(p.signal + (init ? 0 : (Math.random() - 0.5) * 2.4), -88, -42), cl = Math.max(0, Math.round(p.clients + (init ? 0 : (Math.random() - 0.5) * 3)));
+  return { source: 'simulated', online: true, signal: sig, clients: cl, mbps: clamp(p.mbps + (init ? 0 : (Math.random() - 0.5) * 30), 20, 900), at: Date.now() };
+}
+const num = (...v) => { for (const x of v) if (x != null && x !== '' && isFinite(+x)) return +x; return null; };
+// Accepts flat JSON such as {"online":true,"rssi":-61,"clients":24,"throughput_mbps":310} or the same fields under "data"
+function parseTelemetry(j) {
+  const d = j && typeof j === 'object' && j.data && typeof j.data === 'object' ? j.data : j;
+  if (!d || typeof d !== 'object') throw new Error('Response is not JSON');
+  const st = d.online ?? d.up ?? d.reachable ?? d.status ?? d.state;
+  const online = typeof st === 'boolean' ? st : st == null ? true : /^(up|online|ok|active|connected|1|true)$/i.test(String(st));
+  return { source: 'api', online, signal: num(d.signal_dbm, d.rssi, d.signal, d.rsrp), clients: num(d.clients, d.connected_clients, d.stations, d.ue_count), mbps: num(d.throughput_mbps, d.throughput, d.mbps), snr: num(d.snr_db, d.snr), uptime: num(d.uptime_s, d.uptime), at: Date.now() };
+}
+async function pollAnt(a) {
+  if (!a.api) { a.tm = simTelemetry(a); return; }
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(a.api, { signal: ctl.signal, headers: { Accept: 'application/json' } }); clearTimeout(to);
+    if (!r.ok) { let msg = 'HTTP ' + r.status; try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) {} throw new Error(msg); }
+    a.tm = parseTelemetry(await r.json());
+    if (!a.tm.online && !a.tm.err) { const j = a.tm; j.err = 'Device reports down'; }
+  } catch (e) { a.tm = { source: 'api', online: false, err: e.name === 'AbortError' ? 'No response in 8 s' : (e.message || 'Request failed'), at: Date.now() }; }
+}
+setInterval(() => { const now = Date.now(); for (const a of ants) if (!a.polling && now - (a.lastPoll || 0) >= (a.api ? Math.max(3, a.every) : 4) * 1000) { a.lastPoll = now; a.polling = true; pollAnt(a).finally(() => { a.polling = false; }); } }, 1000);
+function antColor(a) { const t = a.tm; if (!t || !t.online) return 0xef6161; if (t.signal != null && t.signal < -75) return 0xf2c14e; return 0x5cc98a; }
+function syncAnts(rt) {
+  for (const a of ants) {
+    const col = antColor(a); a.gfx.headMat.color.setHex(col); a.gfx.headMat.emissive.setHex(col); a.gfx.ring.material.color.setHex(col);
+    const k = (rt * 0.8 + a.x * 0.01) % 1; a.gfx.ring.scale.setScalar(1 + k * 3); a.gfx.ring.material.opacity = 0.6 * (1 - k);
+    a.lbl.className = 'lbl' + (a.tm && !a.tm.online ? ' f' : '');
+    a.lbl.textContent = a.name;
+    placeLabel(a.lbl, a.x, 31, a.z, layers.labels && layers.ants);
+  }
+}
+function loadAnts() {
+  let arr = null; try { arr = JSON.parse(store.get(ANT_KEY)); } catch (e) {}
+  if (Array.isArray(arr)) { for (const s of arr) { if (!ANT_KINDS[s.kind]) continue; const a = { every: 15, api: '', ...s }; ants.push(a); a.tm = simTelemetry(a, true); buildAntGfx(a); const n = +String(a.id).split('-').pop(); if (n > antSeq) antSeq = n; } return true; }
+  return false;
+}
+// starting layout (used until cameras are changed): apron panoramics, yard intersections, gate bullets
+if (!loadCams()) {
+  { const n = Math.round((HALF * 2 - 166) / 125) + 1; for (let i = 0; i < n; i++) addCam('PAN', -(HALF - 83) + i * 125, 48, -90); }
+  CORRIDORS.slice(1, 7).forEach((x, i) => addCam('FSH', x, i % 2 ? 120 : 220, 0));
+  CORRIDORS.slice(1, 7).forEach((x, i) => addCam('BUL', x, MAIN_Z + 4, 90 + (i % 2 ? 12 : -12)));
+  [[-300, NORTH_Z + 3, 0], [300, NORTH_Z + 3, 180], [60, 300, -20]].forEach(([x, z, y]) => addCam('BUL', x, z, y));
+  addCam('BUL', 300, 345, 180); addCam('PAN', 40, 340, -90);
+}
+cams.forEach(camCal); camsLoaded = true;
+// restore the site image and camera feeds once the page has finished setting up
+setTimeout(async () => {
+  for (const c of cams) if (c.src.kind !== 'none') startCamSource(c);
+  const sb = await blobStore.get('site:' + LOC.id); if (sb) { try { await setSiteBlob(sb); } catch (e) {} }
+}, 0);
 // coverage sampling over the paved terminal
 const COV_PTS = []; for (let x = -(HALF - 15); x <= HALF - 15; x += 6) for (let z = 2; z <= 350; z += 6) COV_PTS.push([x, z]);
 const blindGeo = new THREE.BufferGeometry(); const blindPos = new Float32Array(COV_PTS.length * 3); blindGeo.setAttribute('position', new THREE.BufferAttribute(blindPos, 3));
@@ -977,12 +1276,13 @@ function flyToPoint(x, z, dist = 170) { const dir = cam.position.clone().sub(con
 cam.position.set(...VIEWS.overview[0]); controls.target.set(...VIEWS.overview[1]);
 
 /* ================= Layers ================= */
-const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, labels: true };
+const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, proj: true, ants: true, labels: true };
 function applyLayers() {
   blockGfx.forEach(b => { b.im.visible = layers.containers; b.heat.visible = layers.heat; });
   vesselGfx.forEach(g => g.im.visible = layers.containers);
   [cabIM, chIM, ldIM].forEach(m => m.visible = layers.traffic);
-  camGroup.visible = layers.cctv; camPoleGroup.visible = layers.cctv || layers.blind || placing; blindPts.visible = layers.blind;
+  camGroup.visible = layers.cctv; camPoleGroup.visible = layers.cctv || layers.blind || !!placing || !!through; blindPts.visible = layers.blind;
+  projGroup.visible = layers.proj; antGroup.visible = layers.ants;
   $('#covPill').hidden = !(layers.cctv || layers.blind);
 }
 Object.keys(layers).forEach(k => { const el = $('#L_' + k); el.checked = layers[k]; el.addEventListener('change', () => { layers[k] = el.checked; applyLayers(); }); });
@@ -1130,6 +1430,7 @@ function selPos() {
   if (sel.kind === 'crane') { const c = cById(Sim, sel.id); return c ? [c.x, 14, 26] : null; }
   if (sel.kind === 'block') { const b = bById(Sim, sel.id); return [b.cx, b.cz, 64]; }
   if (sel.kind === 'cam') { const c = cams.find(c => c.id === sel.id); return c ? [c.x, c.z, 9] : null; }
+  if (sel.kind === 'ant') { const a = ants.find(a => a.id === sel.id); return a ? [a.x, a.z, 10] : null; }
   if (sel.kind === 'gate') return [170, 320, 80];
   return null;
 }
@@ -1149,6 +1450,8 @@ function renderInspector(force) {
   const body = $('#inspBody'); $('#inspEmpty').hidden = !!sel;
   if (!sel) { body.innerHTML = ''; return; }
   if (!force && $('#p_insp').hidden) return;
+  if (!force && sel.kind === 'cam') { renderLiveBits(); return; }
+  if (!force && sel.kind === 'ant') { renderAntTele(); return; }
   const t = Sim.t; let h = '';
   if (sel.kind === 'vessel') {
     const v = vById(Sim, sel.id); if (!v) { sel = null; return renderInspector(true); }
@@ -1182,41 +1485,182 @@ function renderInspector(force) {
       <dl class="kv"><dt>Terminal trucks at block</dt><dd>${itv}</dd><dt>External trucks at block</dt><dd>${ext}</dd><dt>Est. rehandle rate</dt><dd>${(8 + Math.max(0, u - 0.6) * 60).toFixed(0)}%</dd></dl>`;
   } else if (sel.kind === 'cam') {
     const c = cams.find(c => c.id === sel.id); if (!c) { sel = null; return renderInspector(true); }
-    const T = CAM_TYPES[c.type];
+    const T = CAM_TYPES[c.type], sk = c.src.kind;
+    const cal = (k, lab, min, max, step, fmt) => `<div class="ctl"><label for="cal_${k}">${lab}</label><output id="calo_${k}">${fmt(c[k])}</output><input type="range" id="cal_${k}" data-cal="${k}" min="${min}" max="${max}" step="${step}" value="${k === 'yaw' ? ((c.yaw + 540) % 360) - 180 : c[k]}"></div>`;
     h = `<div><h3>${c.id}</h3><div class="sub">${T.name} · FOV ${T.fov}° · range ${T.range} m</div></div>
       <dl class="kv"><dt>Position</dt><dd>${c.x.toFixed(0)}, ${c.z.toFixed(0)} m</dd><dt>Area covered</dt><dd>${((coverage.perCam[c.id] || 0) * 36).toLocaleString()} m²</dd><dt>Terminal coverage</dt><dd>${(coverage.pct * 100).toFixed(1)}%</dd></dl>
-      ${T.fov < 360 ? `<div class="ctl"><label for="camYaw">Heading</label><output>${Math.round(((c.yaw % 360) + 360) % 360)}°</output><input type="range" id="camYaw" min="-180" max="180" value="${((c.yaw + 540) % 360) - 180}"></div>` : ''}
-      <div class="btnrow"><button class="btn danger" data-act="rmcam">Remove camera</button></div>`;
+      <h2>Live feed</h2>
+      <label class="field">Source<select id="cs_kind">${Object.entries(SRC_KINDS).map(([k, v]) => `<option value="${k}"${k === sk ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="field" id="cs_urlRow"><span id="cs_urlLab">URL</span><input id="cs_url" value="${esc(c.src.url)}" spellcheck="false"></label>
+      <label class="field" id="cs_everyRow">Refresh every (seconds)<input type="number" id="cs_every" min="1" max="300" value="${esc(c.src.every || 5)}"></label>
+      <div class="btnrow"><label class="btn" id="cs_fileRow" style="cursor:pointer">Choose image…<input type="file" id="cs_file" accept="image/*" hidden></label><button class="btn primary" id="cs_apply" data-act="feedApply">Connect</button></div>
+      <p class="note" id="cs_help"></p>
+      <div class="status" id="liveStatus"></div>
+      <div class="feedbox" id="feedBox"></div>
+      <h2>Calibration</h2>
+      <p class="note">Match the 3D model to the real view: open the camera view, then adjust these until quay edges and stacks line up.</p>
+      ${cal('yaw', 'Heading', -180, 180, 0.5, v => Math.round(((v % 360) + 360) % 360) + '°')}
+      ${cal('h', 'Mounting height', 2, 80, 0.5, v => v + ' m')}
+      ${cal('tilt', 'Tilt down', 0, 90, 0.5, v => v + '°')}
+      ${cal('lfov', 'Lens field of view', 15, 140, 0.5, v => v + '°')}
+      ${cal('op', 'Feed opacity in 3D', 0, 1, 0.05, v => Math.round(v * 100) + '%')}
+      <div class="btnrow"><button class="btn primary" data-act="through">View through camera</button><button class="btn danger" data-act="rmcam">Remove camera</button></div>`;
+  } else if (sel.kind === 'ant') {
+    const a = ants.find(a => a.id === sel.id); if (!a) { sel = null; return renderInspector(true); }
+    h = `<div><h3>${esc(a.name)}</h3><div class="sub">${ANT_KINDS[a.kind]} · ${a.id}</div></div>
+      <div id="antTele"></div>
+      <h2>Connection</h2>
+      <label class="field">Name<input id="an_name" maxlength="40" value="${esc(a.name)}"></label>
+      <label class="field">Type<select id="an_kind">${Object.entries(ANT_KINDS).map(([k, v]) => `<option value="${k}"${k === a.kind ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="field">Data source<select id="an_mode"><option value="sim"${a.mode === 'sim' ? ' selected' : ''}>Simulated</option><option value="mimosa"${a.mode === 'mimosa' ? ' selected' : ''}>Mimosa radio (local proxy)</option><option value="url"${a.mode === 'url' ? ' selected' : ''}>Custom status URL (JSON)</option></select></label>
+      <label class="field" id="an_refRow"><span id="an_refLab">Mimosa ID in server/config.json</span><input id="an_ref" value="${esc(a.ref)}" spellcheck="false"></label>
+      <label class="field" id="an_everyRow">Poll every (seconds)<input type="number" id="an_every" min="3" max="600" value="${esc(a.every)}"></label>
+      <div class="btnrow"><button class="btn primary" data-act="antSave">Save</button><button class="btn danger" data-act="rmant">Remove antenna</button></div>`;
   } else if (sel.kind === 'gate') {
     const m = metrics(Sim);
     h = `<div><h3>In-gate complex</h3><div class="sub">${P.gateLanes} of ${GATE_LANES} lanes open · OCR + RFID</div></div>
       <dl class="kv"><dt>Queue outside</dt><dd>${Sim.gate.queue.length} trucks</dd><dt>External trucks inside</dt><dd>${Sim.gate.visits.length}</dd><dt>Avg turnaround (1 h)</dt><dd>${m.turn.toFixed(0)} min</dd></dl>`;
   }
-  const active = document.activeElement && document.activeElement.id === 'camYaw';
-  if (active) { const o = body.querySelector('output'); if (o) o.textContent = Math.round(((cams.find(c => c.id === sel.id).yaw % 360) + 360) % 360) + '°'; return; }
   body.innerHTML = h;
+  if (sel.kind === 'cam') { updateSrcRows(); renderLiveBits(); }
+  if (sel.kind === 'ant') { updateAntRows(); renderAntTele(); }
 }
+const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const selCam = () => sel && sel.kind === 'cam' ? cams.find(c => c.id === sel.id) : null;
+const selAnt = () => sel && sel.kind === 'ant' ? ants.find(a => a.id === sel.id) : null;
+const SRC_HELP = {
+  none: 'Pick a source to show this camera\'s real view.',
+  upload: 'Upload a still from this camera. It is kept in this browser.',
+  snapshot: 'Any URL that returns a JPEG, fetched again on the interval.',
+  mjpeg: 'A motion-JPEG stream URL, for example from go2rtc: http://localhost:1984/api/stream.mjpeg?src=gate1',
+  hls: 'An .m3u8 playlist URL, for example from MediaMTX or go2rtc.',
+  video: 'A direct .mp4 or .webm URL.',
+  dahua: 'The camera ID from server/config.json. The local proxy fetches snapshot.cgi with the camera\'s login.',
+  dahuaLive: 'The stream name in go2rtc (pointing at the camera\'s RTSP URL). Needs go2rtc running and the local proxy.',
+};
+function updateSrcRows() {
+  const k = $('#cs_kind'); if (!k) return; const v = k.value;
+  $('#cs_urlRow').hidden = v === 'none' || v === 'upload'; $('#cs_everyRow').hidden = !(v === 'snapshot' || v === 'dahua');
+  $('#cs_fileRow').hidden = v !== 'upload'; $('#cs_apply').hidden = v === 'upload';
+  $('#cs_urlLab').textContent = v === 'dahua' ? 'Dahua camera ID' : v === 'dahuaLive' ? 'go2rtc stream name' : 'URL';
+  $('#cs_url').placeholder = v === 'dahua' || v === 'dahuaLive' ? 'e.g. gate1' : 'https://…';
+  $('#cs_help').textContent = SRC_HELP[v];
+}
+function renderLiveBits() {
+  const c = selCam(); const st = $('#liveStatus'), box = $('#feedBox');
+  if (!c || !st) return;
+  const L = c.live;
+  if (!L) { st.className = 'status'; st.textContent = c.src.kind === 'none' ? 'No feed connected.' : 'Not connected. Press Connect.'; box.innerHTML = '<div class="muted">No image</div>'; return; }
+  if (L.status === 'error') { st.className = 'status err'; st.textContent = L.err; }
+  else if (L.status === 'connecting') { st.className = 'status warn'; st.textContent = 'Connecting…'; }
+  else { st.className = 'status ' + (L.webgl ? 'ok' : 'warn'); st.textContent = (L.kind === 'upload' ? 'Image loaded' : 'Live') + (L.last && L.kind !== 'upload' ? ' · last frame ' + new Date(L.last).toLocaleTimeString() : '') + (L.webgl ? ' · projected into 3D' : '') + (L.note ? '. ' + L.note : ''); }
+  if (!(through && through.c === c) && L.el.parentElement !== box) { box.innerHTML = ''; box.appendChild(L.el); }
+}
+function updateAntRows() {
+  const m = $('#an_mode'); if (!m) return;
+  $('#an_refRow').hidden = m.value === 'sim'; $('#an_everyRow').hidden = m.value === 'sim';
+  $('#an_refLab').textContent = m.value === 'mimosa' ? 'Mimosa ID in server/config.json' : 'Status URL (returns JSON)';
+}
+function renderAntTele() {
+  const a = selAnt(), el = $('#antTele'); if (!a || !el) return; const t = a.tm || {};
+  const src = a.mode === 'mimosa' ? 'Mimosa via local proxy' : a.mode === 'url' ? 'Status URL' : 'Simulated';
+  el.innerHTML = `<div style="margin-bottom:8px"><span class="pill ${t.online ? (t.signal != null && t.signal < -75 ? 'warn' : 'ok') : 'crit'}">${t.online ? 'online' : 'offline'}</span> <span class="pill">${src}</span></div>
+    <dl class="kv"><dt>Signal</dt><dd>${t.signal != null ? t.signal.toFixed(0) + ' dBm' : '—'}</dd>
+    ${t.snr != null ? `<dt>SNR</dt><dd>${t.snr.toFixed(0)} dB</dd>` : ''}
+    <dt>Clients / peers</dt><dd>${t.clients ?? '—'}</dd><dt>Throughput</dt><dd>${t.mbps != null ? t.mbps.toFixed(0) + ' Mbps' : '—'}</dd>
+    ${t.uptime != null ? `<dt>Uptime</dt><dd>${(t.uptime / 86400).toFixed(1)} days</dd>` : ''}
+    <dt>Updated</dt><dd>${t.at ? new Date(t.at).toLocaleTimeString() : '—'}</dd></dl>
+    ${t.err ? `<p class="status err" style="margin-top:6px">${esc(t.err)}</p>` : ''}`;
+}
+let calSaveTimer = 0;
 $('#inspBody').addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a || !sel) return;
   if (a.dataset.act === 'fault') faultCrane(Sim, cById(Sim, sel.id), 'Manual breakdown (scenario)', 60);
   if (a.dataset.act === 'repair') cById(Sim, sel.id).faultUntil = Sim.t;
-  if (a.dataset.act === 'rmcam') { removeCam(sel.id); sel = null; }
+  if (a.dataset.act === 'rmcam') { if (through) exitThrough(); removeCam(sel.id); sel = null; }
+  if (a.dataset.act === 'rmant') { removeAnt(sel.id); sel = null; }
+  if (a.dataset.act === 'through') { const c = selCam(); if (c) enterThrough(c); return; }
+  if (a.dataset.act === 'feedApply') {
+    const c = selCam(); if (!c) return;
+    c.src = { kind: $('#cs_kind').value, url: $('#cs_url').value.trim(), every: clamp(+$('#cs_every').value || 5, 1, 300) };
+    saveCams(); startCamSource(c); return;
+  }
+  if (a.dataset.act === 'antSave') {
+    const an = selAnt(); if (!an) return;
+    an.name = $('#an_name').value.trim() || an.id; an.kind = $('#an_kind').value; an.mode = $('#an_mode').value; an.ref = $('#an_ref').value.trim();
+    an.every = clamp(+$('#an_every').value || 15, 3, 600); setAntApi(an); an.lastPoll = 0; an.tm = an.api ? { source: 'api', online: false, err: 'Connecting…', at: 0 } : simTelemetry(an, true);
+    saveAnts(); renderInspector(true); return;
+  }
   evalAlerts(Sim, P); renderInspector(true); renderAlerts();
 });
-$('#inspBody').addEventListener('input', e => {
-  if (e.target.id !== 'camYaw' || !sel) return; const c = cams.find(c => c.id === sel.id); c.yaw = +e.target.value; buildCamGfx(c); applyLayers(); scheduleCoverage();
-  const o = e.target.parentElement.querySelector('output'); if (o) o.textContent = Math.round(((c.yaw % 360) + 360) % 360) + '°';
+$('#inspBody').addEventListener('change', async e => {
+  if (e.target.id === 'cs_kind') {
+    const c = selCam(); updateSrcRows();
+    if (c && e.target.value === 'none') { c.src = { ...c.src, kind: 'none' }; saveCams(); startCamSource(c); }
+    if (c && e.target.value === 'upload' && c.src.kind !== 'upload') $('#cs_file').click();
+  }
+  if (e.target.id === 'an_mode') updateAntRows();
+  if (e.target.id === 'cs_file' && e.target.files[0]) {
+    const c = selCam(); if (!c) return;
+    try { const b = await shrinkImage(e.target.files[0], 2048); await blobStore.set('cam:' + LOC.id + ':' + c.id, b); c.src = { ...c.src, kind: 'upload' }; saveCams(); startCamSource(c); }
+    catch (err) { const st = $('#liveStatus'); if (st) { st.className = 'status err'; st.textContent = err.message; } }
+  }
 });
+$('#inspBody').addEventListener('input', e => {
+  const k = e.target.dataset.cal; if (!k) return; const c = selCam(); if (!c) return;
+  c[k] = +e.target.value;
+  const fmt = { yaw: v => Math.round(((v % 360) + 360) % 360) + '°', h: v => v + ' m', tilt: v => v + '°', lfov: v => v + '°', op: v => Math.round(v * 100) + '%' }[k];
+  $('#calo_' + k).textContent = fmt(c[k]);
+  if (k === 'yaw') { buildCamGfx(c); applyLayers(); scheduleCoverage(); }
+  updateProjection(c);
+  clearTimeout(calSaveTimer); calSaveTimer = setTimeout(saveCams, 400);
+});
+
+/* ================= Look through a camera to calibrate it against its real image ================= */
+let through = null;
+function enterThrough(c) {
+  if (through) exitThrough();
+  through = { c, pos: cam.position.clone(), tgt: controls.target.clone() };
+  tween = null; controls.enabled = false;
+  $('#through').hidden = false; $('#throughName').textContent = c.id;
+  const fr = $('#throughFrame'); fr.innerHTML = '';
+  if (c.live) { fr.appendChild(c.live.el); c.live.el.style.opacity = $('#throughOp').value; }
+  else fr.innerHTML = '<div class="muted" style="display:grid;place-items:center;height:100%;font-size:12px">No feed connected: showing the model only</div>';
+  applyLayers(); renderLiveBits();
+}
+function exitThrough() {
+  if (!through) return; const c = through.c;
+  if (c.live) c.live.el.style.opacity = '';
+  cam.position.copy(through.pos); controls.target.copy(through.tgt); cam.fov = 42; cam.aspect = stage.clientWidth / stage.clientHeight; cam.updateProjectionMatrix();
+  controls.enabled = true; through = null; $('#through').hidden = true; applyLayers(); renderLiveBits();
+}
+function poseThrough() {
+  const c = through.c, W = stage.clientWidth, H = stage.clientHeight;
+  const a = (c.live && mediaAspect(c.live.el)) || 16 / 9;
+  let fw, fh; if (W / H > a) { fh = H; fw = H * a; } else { fw = W; fh = W / a; }
+  const fr = $('#throughFrame'); Object.assign(fr.style, { left: (W - fw) / 2 + 'px', top: (H - fh) / 2 + 'px', width: fw + 'px', height: fh + 'px' });
+  const vImg = 2 * Math.atan(Math.tan(c.lfov * Math.PI / 360) / a);
+  poseLens(c, cam, W / H, 2 * Math.atan(Math.tan(vImg / 2) * H / fh) * 180 / Math.PI);
+}
+$('#throughExit').addEventListener('click', exitThrough);
+$('#throughOp').addEventListener('input', e => { if (through && through.c.live) through.c.live.el.style.opacity = e.target.value; });
 
 /* picking */
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let downAt = null;
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-let placing = false;
+let placing = null;   // 'cam' | 'ant' while placing
 canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
   const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
   ray.setFromCamera(mouse, cam);
+  if (through) return;
+  if (placing === 'ant') {
+    const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && Math.abs(p.x) < HALF - 5 && p.z > -2 && p.z < 352) {
+      const a = addAnt($('#antType').value, p.x, p.z); stopPlacing(); applyLayers(); setTimeout(() => select({ kind: 'ant', id: a.id }), 80);
+    }
+    return;
+  }
   if (placing) {
     const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && Math.abs(p.x) < HALF - 5 && p.z > -2 && p.z < 352) {
       const type = $('#camType').value; const yaw = Math.atan2(175 - p.z, -p.x) * 180 / Math.PI;
@@ -1226,6 +1670,7 @@ canvas.addEventListener('pointerup', e => {
   }
   const targets = [...[...vesselGfx.values()].map(g => g.g), ...craneGfx.map(c => c.g), ...blockGfx.map(b => b.im)];
   if (camPoleGroup.visible) targets.push(...camPoleGroup.children);
+  if (layers.ants) targets.push(...antGroup.children);
   scene.children.forEach(o => { if (o.userData && o.userData.kind === 'block' && !o.isInstancedMesh) targets.push(o); });
   const hits = ray.intersectObjects(targets, true);
   for (const h of hits) {
@@ -1233,8 +1678,9 @@ canvas.addEventListener('pointerup', e => {
     if (ud && ud.kind) { select({ kind: ud.kind, id: ud.id }, false); return; }
   }
 });
-function stopPlacing() { placing = false; $('#placeBanner').hidden = true; canvas.style.cursor = ''; }
-$('#addCam').addEventListener('click', () => { placing = true; $('#placeBanner').hidden = false; canvas.style.cursor = 'crosshair'; layers.cctv = true; $('#L_cctv').checked = true; applyLayers(); if (cam.position.y < 400) flyTo(...VIEWS.plan); });
+function stopPlacing() { placing = null; $('#placeBanner').hidden = true; canvas.style.cursor = ''; applyLayers(); }
+$('#addAnt').addEventListener('click', () => { if (through) exitThrough(); placing = 'ant'; $('#placeTxt').textContent = 'Click the terminal to place an antenna'; $('#placeBanner').hidden = false; canvas.style.cursor = 'crosshair'; layers.ants = true; $('#L_ants').checked = true; applyLayers(); if (cam.position.y < 400) flyTo(...VIEWS.plan); });
+$('#addCam').addEventListener('click', () => { if (through) exitThrough(); placing = 'cam'; $('#placeTxt').textContent = 'Click the terminal to place a camera'; $('#placeBanner').hidden = false; canvas.style.cursor = 'crosshair'; layers.cctv = true; $('#L_cctv').checked = true; applyLayers(); if (cam.position.y < 400) flyTo(...VIEWS.plan); });
 $('#placeCancel').addEventListener('click', stopPlacing);
 
 /* ================= Panels ================= */
@@ -1436,6 +1882,26 @@ $('#locDelete').addEventListener('click', () => {
   const rest = LOCS.filter(l => l.id !== editing.id); saveLocs(rest); dlg.close(); openLoc(rest[0].id);
 });
 
+/* ================= Site image controls ================= */
+$('#siteFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  try { const b = await shrinkImage(f, 4096); await blobStore.set('site:' + LOC.id, b); await setSiteBlob(b); saveSite(); flyTo(...VIEWS.plan); }
+  catch (err) { alert('That image could not be used: ' + err.message); }
+});
+$('#siteClear').addEventListener('click', clearSite);
+for (const k of ['width', 'x', 'z', 'rot', 'opacity']) $('#s_' + k).addEventListener('input', e => { site.p[k] = +e.target.value; placeSite(); renderSiteUI(); clearTimeout(site.t); site.t = setTimeout(saveSite, 300); });
+renderSiteUI();
+
+/* ================= Antennas: restore or seed a few examples ================= */
+function setAntApi(a) { a.mode ??= a.api ? 'url' : 'sim'; a.api = a.mode === 'mimosa' && a.ref ? 'api/mimosa/' + encodeURIComponent(a.ref) + '/status' : a.mode === 'url' ? a.ref : ''; }
+if (!loadAnts()) {
+  addAnt('link', -(HALF - 70), 300, 'Admin radio link');
+  addAnt('ap', BLOCK_X[0] - COL_PITCH / 2, 170, 'Yard AP west');
+  addAnt('ap', BLOCK_X[BLOCK_X.length - 1] + COL_PITCH / 2, 170, 'Yard AP east');
+  addAnt('lte', 120, 48, 'Quay LTE cell');
+}
+ants.forEach(a => { a.ref ??= a.mode === 'url' ? a.api : ''; setAntApi(a); }); antsLoaded = true; saveAnts();
+
 /* ================= Main loop ================= */
 function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(stage);
@@ -1444,8 +1910,8 @@ function frame(now) {
   const dtR = Math.min(0.1, (now - last) / 1000); last = now; rt += dtR;
   let simDt = dtR * speed; while (simDt > 0) { const d = Math.min(simDt, 1); step(Sim, P, d); simDt -= d; }
   if (tween) { tween.k = Math.min(1, tween.k + dtR / tween.dur); const k = smooth(tween.k); cam.position.lerpVectors(tween.p0, tween.p1, k); controls.target.lerpVectors(tween.t0, tween.t1, k); if (tween.k >= 1) tween = null; }
-  controls.update();
-  syncScene(rt);
+  if (through) poseThrough(); else controls.update();
+  syncScene(rt); syncAnts(rt); tickFeeds(dtR);
   renderer.render(scene, cam);
   uiAcc += dtR; slowAcc += dtR;
   if (uiAcc > 0.5) { uiAcc = 0; renderKPIs(); renderAlerts(); renderInspector(false); }
