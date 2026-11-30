@@ -311,6 +311,7 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
         <div class="btnrow"><button class="btn primary" id="cadLayers">Layers &amp; heights…</button><button class="btn" id="cadCalib">Calibrate scale</button><button class="btn" id="cadFit">Re-centre</button></div>
         <div class="grid2"><label class="field">Drawing units<select id="cad_units"><option value="0">Auto (from file)</option><option value="6">Metres</option><option value="4">Millimetres</option><option value="5">Centimetres</option><option value="2">Feet</option><option value="1">Inches</option></select></label>
         <label class="field" style="flex-direction:row;align-items:center;gap:6px;margin-top:16px"><input type="checkbox" id="cad_flip"> Mirror</label></div>
+        <label class="field" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="cad_hide"> Hide the simulated terminal (yard, cranes, ships, buildings)</label>
         <div class="ctl"><label for="cad_scale">Scale</label><output id="cado_scale"></output><input type="range" id="cad_scale" min="-1.5" max="1.5" step="0.001"></div>
         <div class="ctl"><label for="cad_x">Move along quay</label><output id="cado_x"></output><input type="range" id="cad_x" min="-1500" max="1500" step="1"></div>
         <div class="ctl"><label for="cad_z">Move inland</label><output id="cado_z"></output><input type="range" id="cad_z" min="-600" max="900" step="1"></div>
@@ -1036,6 +1037,9 @@ CORRIDORS.forEach(x => [MAIN_Z + 2, 170, NORTH_Z - 2].forEach(z => mastPos.push(
 for (const [x, z] of mastPos) { const m = new THREE.Mesh(mastGeo, M(0x8d9496)); m.position.set(x, 17, z); scene.add(m); const h = new THREE.Mesh(headGeo, lampMat); h.position.set(x, 34.5, z); scene.add(h); }
 const lampGlow = new THREE.InstancedMesh(new THREE.CircleGeometry(24, 24), new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), mastPos.length);
 mastPos.forEach(([x, z], i) => { const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.15, z); o.updateMatrix(); lampGlow.setMatrixAt(i, o.matrix); }); scene.add(lampGlow);
+const BUILTIN_STATIC = scene.children.filter(o => ![hemi, sun, sun.target, water, land, hinter, road].includes(o));   // fence, fenders, buildings, gate, light masts
+const landTopMat = land.material[2], landPlainMat = M(0x3f474a, { roughness: 0.95 });
+let builtinShown = true;
 
 /* containers */
 const BOX_COLORS = [0x8f2d2a, 0x2f5d8c, 0x2c7a6b, 0xc9822c, 0x6b6f72, 0xd9d6cf, 0x7a3e6a, 0x3a7d3a, 0x9c4f23, 0x225577, 0xb8a13a];
@@ -1472,9 +1476,13 @@ cam.position.set(...VIEWS.overview[0]); controls.target.set(...VIEWS.overview[1]
 /* ================= Layers ================= */
 const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, proj: true, ants: true, status: true, cad: true, labels: true };
 function applyLayers() {
-  blockGfx.forEach(b => { b.im.visible = layers.containers; b.heat.visible = layers.heat; });
-  vesselGfx.forEach(g => g.im.visible = layers.containers);
-  [cabIM, chIM, ldIM].forEach(m => m.visible = layers.traffic);
+  const bi = builtinShown;
+  blockGfx.forEach(b => { b.im.visible = bi && layers.containers; b.heat.visible = bi && layers.heat; b.rtg.visible = bi; });
+  vesselGfx.forEach(g => { g.im.visible = layers.containers; g.g.visible = bi; });
+  [cabIM, chIM, ldIM].forEach(m => m.visible = bi && layers.traffic);
+  craneGfx.forEach(c => { c.g.visible = bi; });
+  BUILTIN_STATIC.forEach(o => { o.visible = bi; });
+  land.material[2] = bi ? landTopMat : landPlainMat;
   camGroup.visible = layers.cctv; camPoleGroup.visible = layers.cctv || layers.blind || !!placing || !!through; blindPts.visible = layers.blind;
   projGroup.visible = layers.proj; antGroup.visible = layers.ants; statusGroup.visible = layers.status; cad.group.visible = layers.cad;
   $('#covPill').hidden = !(layers.cctv || layers.blind);
@@ -1522,7 +1530,8 @@ function syncScene(rt) {
     gx.g.position.y = Math.sin(rt * 0.6 + x * 0.01) * 0.25;
     gx.im.count = Math.round(vesselFill(v) * gx.cap);
     gx.lbl.innerHTML = `${v.name}<em>${v.state === 'working' ? Math.round(vDone(v) / v.moves * 100) + '%' : v.state}</em>`;
-    placeLabel(gx.lbl, x, 40, z, layers.labels);
+    gx.g.visible = builtinShown;
+    placeLabel(gx.lbl, x, 40, z, layers.labels && builtinShown);
   }
   for (const [id, gx] of vesselGfx) if (!live.has(id)) { scene.remove(gx.g); gx.im.dispose(); gx.lbl.remove(); vesselGfx.delete(id); }
 
@@ -1550,7 +1559,7 @@ function syncScene(rt) {
     const clen = 45.4 - sy; G.cable.scale.y = Math.max(0.1, clen); G.cable.position.y = -clen / 2 - 1.3;
     G.carried.visible = carry;
     if (layers.labels) { craneLbls[i].className = 'lbl' + (c.status === 'fault' ? ' f' : ''); }
-    placeLabel(craneLbls[i], c.x, 76, 17, layers.labels);
+    placeLabel(craneLbls[i], c.x, 76, 17, layers.labels && builtinShown);
   });
 
   // yard blocks + RTG
@@ -1561,7 +1570,7 @@ function syncScene(rt) {
     if (layers.heat) { tmpCol.setHex(u < 0.7 ? 0x5cc98a : u < 0.85 ? 0xf2c14e : 0xef6161); G.hm.color.copy(tmpCol); G.hm.opacity = 0.25 + u * 0.45; }
     G.rtg.position.x = b.cx + Math.sin(rt * 0.08 * Math.min(10, speed || 1) / 3 + G.phase) * 46;
     G.cab.position.z = Math.sin(rt * 0.3 + G.phase) * 9;
-    placeLabel(blockLbls[i], b.cx, 18, b.cz, layers.labels && cam.position.y < 900 ? true : layers.labels);
+    placeLabel(blockLbls[i], b.cx, 18, b.cz, layers.labels && builtinShown);
   });
 
   // trucks
@@ -2560,7 +2569,38 @@ function parseDxf(text) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const e of ents) for (const [x, y] of e.pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   if (!ents.length) throw new Error('No lines, polylines, arcs or circles found in the drawing' + (inserts ? ` (it has ${inserts} block references; explode them in AutoCAD first)` : ''));
-  return { ents, layers, units, inserts, skipped, bbox: [x0, y0, x1, y1] };
+  return finishCadData({ ents, layers, units, inserts, skipped, bbox: [x0, y0, x1, y1] });
+}
+// Real drawings often draw outlines as separate line segments: chain them (per layer) into polylines and close loops
+function joinSegments(ents, bbox) {
+  const tol = Math.max(bbox[2] - bbox[0], bbox[3] - bbox[1]) * 0.0004 || 1e-6;
+  const key = p => Math.round(p[0] / tol) + ',' + Math.round(p[1] / tol);
+  const out = [], byLayer = new Map();
+  for (const e of ents) { if (e.closed || e.pts.length < 2) { out.push(e); continue; } (byLayer.get(e.layer) || byLayer.set(e.layer, []).get(e.layer)).push(e); }
+  for (const [layer, open] of byLayer) {
+    if (open.length > 60000) { out.push(...open); continue; }
+    const ends = new Map(), used = new Set();
+    const add = (k, v) => (ends.get(k) || ends.set(k, []).get(k)).push(v);
+    open.forEach((e, i) => { add(key(e.pts[0]), { i, atStart: true }); add(key(e.pts[e.pts.length - 1]), { i, atStart: false }); });
+    const take = k => { for (const c of ends.get(k) || []) if (!used.has(c.i)) { used.add(c.i); const pts = open[c.i].pts; return c.atStart ? pts : pts.slice().reverse(); } return null; };
+    for (let i = 0; i < open.length; i++) {
+      if (used.has(i)) continue; used.add(i);
+      let chain = open[i].pts.slice(), guard = 0;
+      while (guard++ < 100000 && key(chain[chain.length - 1]) !== key(chain[0])) { const nx = take(key(chain[chain.length - 1])); if (!nx) break; chain.push(...nx.slice(1)); }
+      if (key(chain[chain.length - 1]) !== key(chain[0])) while (guard++ < 200000) { const nx = take(key(chain[0])); if (!nx) break; chain = nx.slice().reverse().concat(chain.slice(1)); if (key(chain[chain.length - 1]) === key(chain[0])) break; }
+      const closed = chain.length > 3 && key(chain[0]) === key(chain[chain.length - 1]);
+      if (closed) chain.pop();
+      out.push({ layer, pts: chain, closed });
+    }
+  }
+  return out;
+}
+const polyArea = pts => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return Math.abs(a / 2); };
+function finishCadData(d) {
+  d.ents = joinSegments(d.ents, d.bbox); d.joined = true;
+  const layers = {};
+  for (const e of d.ents) { const l = layers[e.layer] || (layers[e.layer] = { n: 0, closed: 0, color: (d.layers[e.layer] || {}).color || 7 }); l.n++; if (e.closed && e.pts.length > 2) l.closed++; }
+  d.layers = layers; return d;
 }
 function bulgePts(x1, y1, x2, y2, b) {
   const th = 4 * Math.atan(b), dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy); if (!d) return [];
@@ -2572,8 +2612,8 @@ function bulgePts(x1, y1, x2, y2, b) {
 
 const CAD_KEY = 'vai-twin.cad.' + LOC.id;
 const CAD_UNITS = { 1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1 };
-const CAD_TYPES = { building: 'Building (extrude)', yard: 'Yard block (extrude)', quay: 'Quay / paved area (flat)', road: 'Road / marking (lines)', wall: 'Fence / wall', lines: 'Lines only', ignore: 'Ignore' };
-const CAD_DEF_H = { building: 12, yard: 2.6, quay: 0, road: 0, wall: 2.4, lines: 0, ignore: 0 };
+const CAD_TYPES = { auto: 'Auto (raise closed outlines by size)', building: 'Building (extrude)', yard: 'Yard block (extrude)', quay: 'Quay / paved area (flat)', road: 'Road / marking (lines)', wall: 'Fence / wall', lines: 'Lines only', ignore: 'Ignore' };
+const CAD_DEF_H = { auto: 0, building: 12, yard: 2.6, quay: 0, road: 0, wall: 2.4, lines: 0, ignore: 0 };
 const ACI = { 1: 0xe05050, 2: 0xe0d050, 3: 0x50c050, 4: 0x50c8d0, 5: 0x5070e0, 6: 0xc050c0, 7: 0xd8dcd8, 8: 0x7a7f80, 9: 0xb4b8b8 };
 function guessLayer(name) {
   const n = name.toUpperCase();
@@ -2583,7 +2623,7 @@ function guessLayer(name) {
   if (/ROAD|LANE|MARK|KERB|CURB|TRACK|RAIL|PARK/.test(n)) return 'road';
   if (/FENCE|WALL|BARRIER|GATE/.test(n)) return 'wall';
   if (/TEXT|DIM|ANNO|TITLE|GRID|HATCH|DEFPOINT|VIEWPORT/.test(n)) return 'ignore';
-  return 'lines';
+  return 'auto';
 }
 const cad = { data: null, name: '', group: new THREE.Group(), p: { units: 0, scale: 1, x: 0, z: 175, rot: 0, mirror: false, map: {} } };
 scene.add(cad.group);
@@ -2603,21 +2643,24 @@ function buildCad() {
   for (const [layer, list] of Object.entries(byLayer)) {
     const m = cad.p.map[layer] || (cad.p.map[layer] = { type: guessLayer(layer), h: CAD_DEF_H[guessLayer(layer)] });
     if (m.type === 'ignore') continue;
-    const colr = m.type === 'building' ? 0xd3d6d2 : m.type === 'yard' ? 0xc9822c : m.type === 'quay' ? 0x8a9396 : ACI[(d.layers[layer] || {}).color] || 0xd8dcd8;
+    const colr = m.type === 'building' || m.type === 'auto' ? 0xd3d6d2 : m.type === 'yard' ? 0xc9822c : m.type === 'quay' ? 0x8a9396 : ACI[(d.layers[layer] || {}).color] || 0xd8dcd8;
     const linePos = [], solid = [];
     for (const e of list) {
       const pts = e.world ? e.pts : e.pts.map(W);
-      const area = e.closed && pts.length > 2 && ['building', 'yard', 'quay'].includes(m.type);
-      if (area && shapes < 6000) { solid.push(pts); shapes++; }
+      let kind = m.type;
+      if (kind === 'auto' && e.closed && pts.length > 2) { const A = polyArea(pts); kind = A < 6 ? 'lines' : A > 25000 ? 'quay' : 'building'; e._autoH = A < 60 ? 3 : A < 600 ? 6 : A < 4000 ? 10 : 14; }
+      const area = e.closed && pts.length > 2 && ['building', 'yard', 'quay'].includes(kind);
+      if (area && shapes < 8000) { solid.push([pts, kind, m.type === 'auto' ? (+m.h || e._autoH) : +m.h]); shapes++; }
       else for (let k = 1; k < pts.length + (e.closed ? 1 : 0); k++) { const a = pts[k - 1], b = pts[k % pts.length]; linePos.push(a[0], 0, a[1], b[0], 0, b[1]); }
     }
     if (solid.length) {
       const mat = new THREE.MeshStandardMaterial({ color: colr, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide, transparent: m.type === 'quay', opacity: m.type === 'quay' ? 0.85 : 1 });
-      for (const pts of solid) {
+      const flatMat = new THREE.MeshStandardMaterial({ color: 0x8a9396, roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+      for (const [pts, kind, hh] of solid) {
         const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-        const h = Math.max(0, +m.h || 0);
+        const h = kind === 'quay' ? 0 : Math.max(0, hh || 0);
         const geo = h > 0.05 ? new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }) : new THREE.ShapeGeometry(shape);
-        const mesh = new THREE.Mesh(geo, mat); mesh.rotation.x = -Math.PI / 2; mesh.position.y = h > 0.05 ? 0.02 : 0.35;
+        const mesh = new THREE.Mesh(geo, m.type === 'auto' && kind === 'quay' ? flatMat : mat); mesh.rotation.x = -Math.PI / 2; mesh.position.y = h > 0.05 ? 0.02 : 0.35;
         mesh.castShadow = h > 0.05; mesh.receiveShadow = true; G.add(mesh);
       }
     }
@@ -2664,7 +2707,7 @@ function renderCadUI() {
   $('#cadInfo').textContent = `${cad.name} · ${d.ents.length.toLocaleString()} shapes on ${Object.keys(d.layers).length} ${d.fromPdf && !d.pdfLayers ? 'colour groups (the PDF has no layers)' : 'layers'} · ${w.toFixed(0)} × ${h.toFixed(0)} m` + (nt ? ` · ${nt} traced` : '')
     + (d.inserts ? ` · ${d.inserts} block references not drawn (explode them in AutoCAD to include)` : '')
     + (d.fromPdf && !cad.p.calibrated ? ' · Scale not calibrated yet: use Calibrate scale on a known distance.' : '');
-  $('#cad_units').value = String(cad.p.units || 0); $('#cad_flip').checked = !!cad.p.mirror;
+  $('#cad_units').value = String(cad.p.units || 0); $('#cad_flip').checked = !!cad.p.mirror; $('#cad_hide').checked = !!cad.p.hideBuiltin;
   for (const k of ['scale', 'x', 'z', 'rot']) { $('#cad_' + k).value = k === 'scale' ? Math.log10(cad.p.scale) : cad.p[k]; $('#cado_' + k).textContent = k === 'scale' ? '×' + (+cad.p[k]).toPrecision(3) + (cad.p.calibrated ? ' ✓' : '') : k === 'rot' ? cad.p[k] + '°' : cad.p[k] + ' m'; }
 }
 async function clearCad() { cad.data = null; buildCad(); await blobStore.del('cad:' + LOC.id); renderCadUI(); }
@@ -2684,25 +2727,33 @@ $('#cadFile').addEventListener('change', async e => {
     } else if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
       const r = await importPdf(f, msg);
       if (r.raster) { msg.className = 'status ok'; msg.textContent = 'This PDF has no vector outlines (it is scanned or an image), so it is now the site image. Line it up under Site image, then use Trace outline to draw buildings and blocks.'; flyTo(...VIEWS.plan); return; }
-      Object.assign(cad.p, { units: 0, scale: 1, x: 0, z: 175, rot: 0, mirror: false, map: {}, calibrated: false });
+      Object.assign(cad.p, { units: 0, scale: 1, x: 0, z: 175, rot: 0, mirror: false, map: {}, calibrated: false, hideBuiltin: true });
       cad.data = r.data; cad.name = r.name;
       for (const l of Object.keys(r.data.layers)) { const t = guessLayer(l); cad.p.map[l] = { type: t, h: CAD_DEF_H[t] }; }
       autoTurn(); buildCad();
       await blobStore.set('cad:' + LOC.id, { name: r.name, data: r.data }); saveCad();
       msg.className = 'status ok'; msg.textContent = `Read ${r.data.ents.length} outlines (${r.closed} closed) from the PDF. Set the layer types, then use Calibrate scale on a known distance.`;
-      flyTo(...VIEWS.plan); openCadLayers(); return;
+      applyBuiltin(); viewCad(); openCadLayers(); return;
     } else if (/\.dxf$/i.test(f.name)) text = await f.text();
     else throw new Error('Choose a .pdf or .dxf file (or .dwg with the local server).');
     await loadCadText(text, name, true);
     await blobStore.set('cad:' + LOC.id, { name, text }); saveCad();
     msg.className = 'status ok'; msg.textContent = 'Drawing loaded. Check the layer types and heights, then line it up with the site.';
-    flyTo(...VIEWS.plan); openCadLayers();
+    cad.p.hideBuiltin = true; saveCad(); applyBuiltin(); viewCad(); openCadLayers();
   } catch (ex) { msg.className = 'status err'; msg.textContent = ex.message; }
 });
-$('#cadClear').addEventListener('click', () => { if (confirm('Remove the CAD drawing and traced outlines from this location?')) { cad.p.traced = []; saveCad(); clearCad(); $('#cadMsg').textContent = ''; } });
+$('#cadClear').addEventListener('click', () => { if (confirm('Remove the CAD drawing and traced outlines from this location?')) { cad.p.traced = []; saveCad(); clearCad().then(applyBuiltin); $('#cadMsg').textContent = ''; } });
 for (const k of ['scale', 'x', 'z', 'rot']) $('#cad_' + k).addEventListener('input', e => { cad.p[k] = k === 'scale' ? Math.pow(10, +e.target.value) : +e.target.value; renderCadUI(); clearTimeout(cad.t); cad.t = setTimeout(() => { buildCad(); saveCad(); }, 120); });
 $('#cad_units').addEventListener('change', e => { cad.p.units = +e.target.value; buildCad(); saveCad(); });
 $('#cad_flip').addEventListener('change', e => { cad.p.mirror = e.target.checked; buildCad(); saveCad(); });
+$('#cad_hide').addEventListener('change', e => { cad.p.hideBuiltin = e.target.checked; saveCad(); applyBuiltin(); });
+function applyBuiltin() { builtinShown = !(cad.p.hideBuiltin && (cad.data || (cad.p.traced || []).length)); applyLayers(); }
+// fly to a tilted view that frames the drawing
+function viewCad() {
+  const b = new THREE.Box3().setFromObject(cad.group); if (b.isEmpty()) return;
+  const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.z, 200);
+  flyTo([c.x - r * 0.55, r * 0.55, c.z - r * 0.75], [c.x, 0, c.z]);
+}
 $('#cadFit').addEventListener('click', () => { cad.p.x = 0; cad.p.z = 175; cad.p.rot = 0; cad.p.scale = 1; buildCad(); saveCad(); flyTo(...VIEWS.plan); });
 
 // ---- layer mapping dialog
@@ -2723,11 +2774,11 @@ $('#cadRows').addEventListener('change', e => {
   if (k === 'type') { m.type = e.target.value; if (!(+m.h) || m.h === CAD_DEF_H[m.type]) { m.h = CAD_DEF_H[m.type]; tr.querySelector('[data-k=h]').value = m.h; } }
   else m.h = Math.max(0, +e.target.value || 0);
 });
-$('#cadApply').addEventListener('click', () => { buildCad(); saveCad(); cadDlg.close(); });
+$('#cadApply').addEventListener('click', () => { buildCad(); saveCad(); cadDlg.close(); viewCad(); });
 $('#cadDlgClose').addEventListener('click', () => cadDlg.close());
 
 // ---- restore this location's drawing
-setTimeout(async () => { const c = await blobStore.get('cad:' + LOC.id); if (c && c.text) { try { await loadCadText(c.text, c.name); } catch (e) {} } else if (c && c.data) { cad.data = c.data; cad.name = c.name; } buildCad(); renderCadUI(); }, 0);
+setTimeout(async () => { const c = await blobStore.get('cad:' + LOC.id); if (c && c.text) { try { await loadCadText(c.text, c.name); } catch (e) {} } else if (c && c.data) { cad.data = c.data.joined ? c.data : finishCadData(c.data); cad.name = c.name; } buildCad(); renderCadUI(); applyBuiltin(); }, 0);
 
 // ---- PDF drawings as a flat underlay: render page 1 and use it as the site image
 let pdfLib = null;
@@ -2748,7 +2799,7 @@ async function extractPdfVectors(lib, doc, pageNo) {
   const page = await doc.getPage(pageNo), ops = await page.getOperatorList(), O = lib.OPS;
   let groups = {}; try { const cfg = await doc.getOptionalContentConfig(); groups = (cfg && cfg.getGroups && cfg.getGroups()) || {}; } catch (e) {}
   const hasLayers = Object.keys(groups).length > 0;
-  let ctm = [1, 0, 0, 1, 0, 0]; const stack = [], mc = []; let stroke = [0, 0, 0], fill = [0, 0, 0];
+  let ctm = [1, 0, 0, 1, 0, 0]; const stack = [], mc = []; let stroke = [0, 0, 0], fill = [0, 0, 0], lastPath = null;
   const ents = [];
   const hex = c => { const k = c.some(v => v > 1) ? 1 : 255; return '#' + c.slice(0, 3).map(v => Math.round(v * k).toString(16).padStart(2, '0')).join(''); };
   const curLayer = () => { for (let i = mc.length - 1; i >= 0; i--) if (mc[i]) return mc[i]; return hasLayers ? '(no layer)' : 'Colour ' + hex(stroke); };
@@ -2766,7 +2817,11 @@ async function extractPdfVectors(lib, doc, pageNo) {
     else if (fn === O.endMarkedContent) mc.pop();
     else if (fn === O.setStrokeRGBColor) stroke = Array.from(a);
     else if (fn === O.setFillRGBColor) fill = Array.from(a);
+    else if (lastPath && (fn === O.fill || fn === O.eoFill || fn === O.fillStroke || fn === O.eoFillStroke || fn === O.closeFillStroke || fn === O.closeEOFillStroke || fn === O.closeStroke)) {
+      for (let k = lastPath[0]; k < lastPath[1]; k++) if (ents[k].pts.length > 2) ents[k].closed = true; lastPath = null;
+    } else if (lastPath && fn === O.endPath) { ents.splice(lastPath[0], lastPath[1] - lastPath[0]); lastPath = null; }   // clipping path, not drawn
     else if (fn === O.constructPath) {
+      const first = ents.length;
       const [pops, coords] = a, layer = curLayer(); let j = 0, cur = null, start = null, pts = null;
       const flush = closed => { if (pts && pts.length > 1) { const f = pts[0], l = pts[pts.length - 1]; const auto = Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-3; if (auto) pts.pop(); ents.push({ layer, pts, closed: closed || auto }); } pts = null; };
       for (const op of pops) {
@@ -2779,19 +2834,20 @@ async function extractPdfVectors(lib, doc, pageNo) {
         else if (op === O.rectangle) { flush(false); const x = coords[j++], y = coords[j++], w = coords[j++], h = coords[j++]; ents.push({ layer, pts: [T(x, y), T(x + w, y), T(x + w, y + h), T(x, y + h)], closed: true }); }
       }
       flush(false);
-    }
+      lastPath = [first, ents.length];
+    } else if (fn !== O.setStrokeRGBColor && fn !== O.setFillRGBColor) lastPath = null;
   }
   // drop the sheet border / title-block frame (one outline enclosing nearly the whole page)
   const vp = page.getViewport({ scale: 1 }), pw = vp.width, ph = vp.height;
   const big = e => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [x, y] of e.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return (x1 - x0) > pw * 0.9 && (y1 - y0) > ph * 0.85; };
-  const kept = ents.filter(e => !big(e));
+  const kept = joinSegments(ents, [0, 0, pw, ph]).filter(e => !big(e));   // join broken outlines first so a segmented sheet border is caught too
   if (!kept.length) return null;
   const layers = {};
   for (const e of kept) { const l = layers[e.layer] || (layers[e.layer] = { n: 0, closed: 0, color: 7 }); l.n++; if (e.closed && e.pts.length > 2) l.closed++; }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const e of kept) for (const [x, y] of e.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   // until calibrated, size the drawing to roughly the width of the terminal
-  return { ents: kept, layers, units: -1, inserts: 0, skipped: ents.length - kept.length, bbox: [x0, y0, x1, y1], mpu: (HALF * 2) / Math.max(1, x1 - x0), fromPdf: true, pdfLayers: hasLayers };
+  return { ents: kept, layers, units: -1, inserts: 0, skipped: 0, bbox: [x0, y0, x1, y1], mpu: (HALF * 2) / Math.max(1, x1 - x0), fromPdf: true, pdfLayers: hasLayers, joined: true };
 }
 // Upload handler part for PDFs: pick the page, try vectors, otherwise fall back to an underlay to trace over
 async function importPdf(file, msg) {
