@@ -606,7 +606,7 @@ const hashSeed = s => { let h = 20261130; for (const ch of s) h = Math.imul(h ^ 
 
 /* ================= Terminal layout (metres; x along quay, z inland, water z<0) ================= */
 const BERTHS = Array.from({ length: LOC.berths }, (_, i) => ({ id: 'B' + (i + 1), x: (i - (LOC.berths - 1) / 2) * 333, len: 330 }));
-const WD = LOC.offshore ? 170 : 0;                       // how far the wharf sits out to sea (0 = quay on the shore)
+const WD = LOC.offshore ? 300 : 0;                       // how far the wharf sits out to sea (0 = quay on the shore)
 const QUAY_LANE_Z = 16 - WD, MAIN_Z = 62, NORTH_Z = 272, GATE_Z = 318;
 const ZMIN = -WD - 8;                                      // seaward edge of the paved area
 const COL_PITCH = 135, BLK_LEN = 110, BLK_DEP = 20;
@@ -977,7 +977,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding;
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x0e1a20, 900 * SCALE, 3200 * SCALE);
+scene.fog = new THREE.Fog(0x0e1a20, 1200 * SCALE, 4200 * SCALE);
 const cam = new THREE.PerspectiveCamera(42, 1, 2, 8000);
 const controls = new THREE.OrbitControls(cam, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 40; controls.maxDistance = 2600 * SCALE;
@@ -994,7 +994,7 @@ const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 // water
-const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), M(0x1c4553, { roughness: 0.35, metalness: 0.25 }));
+const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), M(0x2a8fa3, { roughness: 0.3, metalness: 0.2 }));
 water.rotation.x = -Math.PI / 2; water.position.y = -2.2; water.receiveShadow = true; scene.add(water);
 
 // land with a painted plan texture
@@ -1002,9 +1002,9 @@ function landTexture() {
   const W = Math.round(HALF * 4), H = 720, s = 2; // 0.5 m per px; covers x -HALF..HALF, z -5..355
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
   const X = x => (x + HALF) * s, Z = z => (z + 5) * s;
-  g.fillStyle = '#3a4246'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.025})`; g.fillRect(Math.random() * W, Math.random() * H, 3, 3); }
-  g.fillStyle = '#727b7e'; g.fillRect(0, Z(-5), W, Z(46) - Z(-5));              // concrete apron
+  g.fillStyle = '#a9aca5'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(60,60,55,${Math.random() * 0.05})`; g.fillRect(Math.random() * W, Math.random() * H, 3, 3); }
+  g.fillStyle = '#c3c5bf'; g.fillRect(0, Z(-5), W, Z(46) - Z(-5));              // concrete apron
   g.fillStyle = '#2c3336'; g.fillRect(0, Z(0), W, 4);
   g.strokeStyle = '#9aa1a3'; g.lineWidth = 3; [3, 30].forEach(z => { g.beginPath(); g.moveTo(0, Z(z)); g.lineTo(W, Z(z)); g.stroke(); }); // crane rails
   g.setLineDash([24, 18]); g.strokeStyle = 'rgba(240,215,120,.7)'; g.lineWidth = 2;
@@ -1015,7 +1015,7 @@ function landTexture() {
   BERTHS.forEach(b => { g.fillText(b.id, X(b.x), Z(40)); g.fillRect(X(b.x - b.len / 2) + 2, Z(36), 4, 14); });
   // yard blocks: pale slots with grid
   BLOCK_Z.forEach(cz => BLOCK_X.forEach(cx => {
-    g.fillStyle = '#4d565a'; g.fillRect(X(cx - BLK_LEN / 2 - 4), Z(cz - BLK_DEP / 2 - 6), (BLK_LEN + 8) * s, (BLK_DEP + 12) * s);
+    g.fillStyle = '#8e928b'; g.fillRect(X(cx - BLK_LEN / 2 - 4), Z(cz - BLK_DEP / 2 - 6), (BLK_LEN + 8) * s, (BLK_DEP + 12) * s);
     g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1;
     for (let i = 0; i <= BAYS; i++) { const x = cx - BAYS * 6.2 + i * 12.4; g.beginPath(); g.moveTo(X(x), Z(cz - ROWS * 1.3)); g.lineTo(X(x), Z(cz + ROWS * 1.3)); g.stroke(); }
     g.strokeStyle = 'rgba(240,169,60,.55)'; g.lineWidth = 2; [cz - BLK_DEP / 2 - 3, cz + BLK_DEP / 2 + 3].forEach(z => { g.beginPath(); g.moveTo(X(cx - 58), Z(z)); g.lineTo(X(cx + 58), Z(z)); g.stroke(); });
@@ -1032,7 +1032,7 @@ function landTexture() {
 const land = new THREE.Mesh(box(HALF * 2, 6, 360), [M(0x2d3437), M(0x2d3437), new THREE.MeshStandardMaterial({ map: landTexture(), roughness: 0.92 }), M(0x2d3437), M(0x23292c), M(0x23292c)]);
 land.position.set(0, -3, 175); land.receiveShadow = true; scene.add(land);
 // outside road + hinterland
-const hinter = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(3200, HALF * 2 + 1200), 900), M(0x2a3a2e, { roughness: 1 })); hinter.rotation.x = -Math.PI / 2; hinter.position.set(0, -0.6, 805); scene.add(hinter);
+const hinter = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(3200, HALF * 2 + 1200), 900), M(0x5f8f47, { roughness: 1 })); hinter.rotation.x = -Math.PI / 2; hinter.position.set(0, -0.6, 805); scene.add(hinter);
 const road = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(3200, HALF * 2 + 1200), 24), M(0x343a3d)); road.rotation.x = -Math.PI / 2; road.position.set(0, -0.4, 372); scene.add(road);
 const fence = new THREE.Mesh(box(HALF * 2, 2.4, 0.4), M(0x9aa3a6, { transparent: true, opacity: 0.5 })); fence.position.set(0, 1.2, 355); scene.add(fence);
 
@@ -1043,7 +1043,7 @@ for (let i = 0; i < NF; i++) { const o = new THREE.Object3D(); o.position.set(-(
 if (WD) {
   // offshore wharf deck with crane rails and lanes, plus the causeways back to the yard
   const cv = document.createElement('canvas'); cv.width = Math.round(HALF * 4); cv.height = 104; const g = cv.getContext('2d'), s2 = 2, X = x => (x + HALF) * s2, Z = z => (z + 5) * s2;
-  g.fillStyle = '#7a8386'; g.fillRect(0, 0, cv.width, cv.height);
+  g.fillStyle = '#c4c6c1'; g.fillRect(0, 0, cv.width, cv.height);
   for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.03})`; g.fillRect(Math.random() * cv.width, Math.random() * cv.height, 3, 3); }
   g.strokeStyle = '#a6adaf'; g.lineWidth = 3; [3, 30].forEach(z => { g.beginPath(); g.moveTo(0, Z(z)); g.lineTo(cv.width, Z(z)); g.stroke(); });
   g.setLineDash([24, 18]); g.strokeStyle = 'rgba(240,215,120,.75)'; g.lineWidth = 2; [11, 21].forEach(z => { g.beginPath(); g.moveTo(X(-(HALF - 10)), Z(z)); g.lineTo(X(HALF - 10), Z(z)); g.stroke(); }); g.setLineDash([]);
@@ -1120,7 +1120,23 @@ CORRIDORS.forEach(x => [MAIN_Z + 2, 170, NORTH_Z - 2].forEach(z => mastPos.push(
 for (const [x, z] of mastPos) { const m = new THREE.Mesh(mastGeo, M(0x8d9496)); m.position.set(x, 17, z); scene.add(m); const h = new THREE.Mesh(headGeo, lampMat); h.position.set(x, 34.5, z); scene.add(h); }
 const lampGlow = new THREE.InstancedMesh(new THREE.CircleGeometry(24, 24), new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), mastPos.length);
 mastPos.forEach(([x, z], i) => { const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.15, z); o.updateMatrix(); lampGlow.setMatrixAt(i, o.matrix); }); scene.add(lampGlow);
+if (LOC.offshore) {
+  const r = 120, rev = new THREE.Mesh(new THREE.CylinderGeometry(r + 7, r + 9, 5, 48, 1, false, Math.PI, Math.PI), M(0xc9b88f, { roughness: 1 }));
+  rev.position.set(-HALF, -3.2, 215); scene.add(rev);                                                    // rock revetment
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 6, 48, 1, false, Math.PI, Math.PI), M(0xb7b9b3, { roughness: 0.95 }));
+  pad.position.set(-HALF, -3, 215); pad.receiveShadow = true; scene.add(pad);                            // rounded paved end of the terminal
+}
 const BUILTIN_STATIC = scene.children.filter(o => ![hemi, sun, sun.target, water].includes(o));   // land slab, hinterland, road, fence, fenders, buildings, gate, light masts
+if (LOC.offshore) {
+  const nT = 700, trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), M(0x3f7a35, { roughness: 1 }), nT), o = new THREE.Object3D();
+  for (let i = 0; i < nT; i++) { const s = 5 + Math.random() * 6; o.position.set(-1500 + Math.random() * 3000, s * 0.8, 392 + Math.random() * 260); o.scale.set(s, s * 0.9, s); o.updateMatrix(); trees.setMatrixAt(i, o.matrix); trees.setColorAt(i, new THREE.Color().setHSL(0.27 + Math.random() * 0.06, 0.45, 0.25 + Math.random() * 0.12)); }
+  trees.castShadow = true; scene.add(trees);
+  const nB = 220, city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), M(0xffffff, { roughness: 0.7 }), nB);
+  for (let i = 0; i < nB; i++) { const h = 15 + Math.pow(Math.random(), 2.5) * 140, w = 18 + Math.random() * 30; o.position.set(-1900 + Math.random() * 1700, h / 2, -WD - 1650 - Math.random() * 380); o.scale.set(w, h, w * (0.6 + Math.random() * 0.8)); o.updateMatrix(); city.setMatrixAt(i, o.matrix); city.setColorAt(i, new THREE.Color().setHSL(0.55, 0.05, 0.72 + Math.random() * 0.2)); }
+  scene.add(city);
+  const isle = new THREE.Mesh(new THREE.CylinderGeometry(1300, 1400, 4, 40), M(0x6a8f5a, { roughness: 1 })); isle.position.set(-1000, -1.2, -WD - 2400); scene.add(isle);
+  for (const [x, h, r] of [[-1700, 340, 520], [-1000, 420, 640], [-300, 300, 480], [300, 220, 420]]) { const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 24), M(0x4f7a52, { roughness: 1 })); hill.position.set(x, h / 2, -WD - 2700); scene.add(hill); }
+}
 const landTopMat = land.material[2], landPlainMat = M(0x3f474a, { roughness: 0.95 });
 let builtinShown = true;
 
@@ -1155,7 +1171,7 @@ Sim.blocks.forEach((b, bi) => {
 
 /* quay cranes */
 const craneGfx = [];
-const craneBody = M(0xdfe3e2, { metalness: 0.35, roughness: 0.55 }), craneDark = M(0x2d3a40), craneBlue = M(0x2d6f8c, { metalness: 0.3 });
+const craneBody = M(LOC.offshore ? 0xe6bf3a : 0xdfe3e2, { metalness: 0.3, roughness: 0.5 }), craneDark = M(0x2d3a40), craneBlue = M(0x2d6f8c, { metalness: 0.3 });
 function makeCrane() {
   const g = new THREE.Group();
   for (const sx of [-8, 8]) for (const z of [3, 30]) { const l = new THREE.Mesh(box(1.6, 46, 1.6), craneBody); l.position.set(sx, 23, z); l.castShadow = true; g.add(l); }
@@ -1588,7 +1604,7 @@ function pathPoint(path, k) {
 }
 function vesselPose(v, t) {
   const b = v.berth ? Sim.berths.find(x => x.id === v.berth) : null;
-  const anch = [-620 + (v.aslotFixed ?? v.aslot) * 270, -560 - (v.aslotFixed ?? v.aslot) % 2 * 90];
+  const anch = [-620 + (v.aslotFixed ?? v.aslot) * 270, -560 - WD - (v.aslotFixed ?? v.aslot) % 2 * 90];
   const berthP = b ? [b.x, -(v.beam / 2 + 6) - WD] : anch;
   switch (v.state) {
     case 'scheduled': { const k = clamp(1 - (v.eta - t) / 7200, 0, 1); return [lerp(-2400, anch[0], smooth(k)), lerp(-900, anch[1], smooth(k)), k > 0]; }
@@ -1698,8 +1714,8 @@ function syncScene(rt) {
   const elev = Math.sin((hr - 6) / 12 * Math.PI), day = clamp(elev * 1.6 + 0.15, 0, 1);
   const az = (hr - 6) / 12 * Math.PI;
   sun.position.set(Math.cos(az) * 900, Math.max(80, elev * 900), 120 - Math.sin(az) * 300 + 400);
-  sun.intensity = 0.12 + 1.15 * day; hemi.intensity = 0.28 + 0.42 * day;
-  const sky = new THREE.Color(0x0a1520).lerp(new THREE.Color(0x8fb5c8), day);
+  sun.intensity = 0.12 + 1.25 * day; hemi.intensity = 0.28 + 0.55 * day;
+  const sky = new THREE.Color(0x0a1520).lerp(new THREE.Color(0xb3d8ee), day);
   scene.background = sky; scene.fog.color.copy(sky);
   const night = 1 - day; lampMat.emissiveIntensity = 0.1 + night * 2.2; lampGlow.material.opacity = Math.max(0, night - 0.3) * 0.2;
   hemi.color.setHex(0xbfd8e6).lerp(new THREE.Color(0xffc68a), night * 0.5);
