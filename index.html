@@ -2148,6 +2148,13 @@ async function removeDevice(kind, o) {
 
 /* ================= Real view capture: stitch every calibrated camera into a top-down image ================= */
 let capUrl = null;
+// Save a file: through the artifact viewer's downloads capability when embedded in claude.ai, else a normal download link
+let dlCap;
+async function saveFile(blob, filename) {
+  if (dlCap === undefined) dlCap = window.claude && window.claude.use ? await window.claude.use('downloads').catch(() => null) : null;
+  if (dlCap) { try { await dlCap.save({ filename, data: blob }); } catch (e) { if (e && e.code !== 'declined') alert('Could not save the file here (' + (e.code || e.message) + ').'); } return; }
+  const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+}
 function waitFresh(c, ms) {
   return new Promise(res => {
     const L = c.live; if (!L || L.kind === 'upload' || L.el.tagName === 'VIDEO') return res();
@@ -2183,7 +2190,8 @@ $('#capRun').addEventListener('click', async () => {
   const fname = `vai-twin-${LOC.id}-real-view-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.png`;
   out.innerHTML = `<div class="feedbox" style="margin-top:6px"><img src="${capUrl}" alt="Stitched top-down view from ${feeds.length} cameras"></div>
     <p class="note" style="margin-top:6px">${feeds.length} camera${feeds.length > 1 ? 's' : ''} stitched at ${new Date().toLocaleTimeString()}. Water is at the top.</p>
-    <div class="btnrow"><a class="btn" href="${capUrl}" download="${fname}">Download PNG</a><button class="btn" id="capSite">Use as site image</button></div>`;
+    <div class="btnrow"><button class="btn" id="capDl">Download PNG</button><button class="btn" id="capSite">Use as site image</button></div>`;
+  $('#capDl').addEventListener('click', () => saveFile(blob, fname));
   $('#capSite').addEventListener('click', async () => {
     await blobStore.set('site:' + LOC.id, blob); await setSiteBlob(blob);
     Object.assign(site.p, { width: HALF * 2, x: 0, z: (shot.z0 + shot.z1) / 2, rot: 0, opacity: 1, fromCapture: true }); placeSite(); renderSiteUI(); saveSite();
@@ -2192,7 +2200,7 @@ $('#capRun').addEventListener('click', async () => {
 });
 $('#cap3d').addEventListener('click', () => {
   renderer.render(scene, cam);
-  const a = document.createElement('a'); a.href = renderer.domElement.toDataURL('image/png'); a.download = `vai-twin-${LOC.id}-3d-${Date.now()}.png`; a.click();
+  renderer.domElement.toBlob(b => { if (b) saveFile(b, `vai-twin-${LOC.id}-3d-${Date.now()}.png`); }, 'image/png');
 });
 
 /* ================= Signed-in user (only when served by the local proxy) ================= */
