@@ -61,6 +61,22 @@ What you see:
 
 How to verify a real device: add it in the Devices tab, press **Test connection** (it should say *Online · … login OK*), save and place it, and check it turns green on the map. Then unplug it or block it: within about 15 seconds it turns red, an alert appears and the log records *online → offline*. Plug it back in and it returns to green and the alert clears.
 
+## Camera input (driving the twin from what the cameras see)
+
+The local server opens each Dahua camera's smart-event channel (`eventManager.cgi`, with the camera login) and streams every detection to the app:
+
+- **On the map**: each detection becomes an *observed* marker (vehicle, person, vessel) placed where it is, using the camera's calibration (bottom of the detected box, projected onto the ground). Plate numbers from ANPR are attached to the vehicle. Markers fade after two minutes.
+- **Mode** (header): **Simulated** ignores the cameras; **Live** hides the simulated trucks and shows only what the cameras detect; **Blended** (default) keeps the simulation and steers its external-truck demand from the vehicles the cameras count.
+- **Camera activity** (left panel): vehicles and people seen in the last 15 minutes, in/out counts, last plate, and how many camera event channels are connected. **Devices tab > Observed activity** lists each detection; the camera's Inspect panel shows its event channel state and has **Send test event** (admins) to try the pipeline without a real detection.
+
+What to enable on each Dahua camera (web UI, *Setting > Event > IVS* or *Smart Plan*):
+
+1. Turn on **IVS** (or *Smart Motion Detection* on cameras without IVS) and draw the rules: **Tripwire** across gate lanes and roads (set the direction), **Intrusion** for restricted areas such as the quay apron. Set the object filter to *Human* and *Vehicle* where offered.
+2. For gate cameras with ANPR, enable **ITC / Traffic** plate recognition.
+3. For counting, enable **People Counting** / **Vehicle Counting** if the model has it.
+4. Make sure the user in `server/config.json` may read events (the *admin* user can; a custom user needs *Event* rights). Events are on by default for every Dahua camera; set `"events": false` for a camera to skip it.
+5. Calibrate the camera in VAI-TWIN (*View through camera*), otherwise markers are placed roughly in front of it.
+
 ## Sign-in
 
 `node server/proxy.js` puts the whole app behind a login. On the first visit to http://localhost:8080 you create the admin account. Users are stored in `server/users.json` with scrypt-hashed passwords; sessions last 12 hours and use an HttpOnly, SameSite=Strict cookie. Five wrong passwords lock that computer out for 5 minutes. Both `users.json` and `config.json` are git-ignored. Restarting the server signs everyone out.

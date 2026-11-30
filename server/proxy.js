@@ -13,6 +13,8 @@
  * - /api/health/stream         live device health (Server-Sent Events): every device is checked every 15 s
  * - /api/devices/test          check a device's address and login before saving it
  * - /api/cad/convert           DWG -> DXF using the free ODA File Converter, when it is installed
+ * - camera events              each Dahua camera's smart events (tripwire, intrusion, plates, counting) are read from
+ *                              eventManager.cgi and pushed to the app over the same live stream ("obs" events)
  *
  * Everything except the sign-in page needs a signed-in user. Users are kept in server/users.json (git-ignored)
  * with scrypt-hashed passwords; sessions are random tokens in an HttpOnly, SameSite=Strict cookie.
@@ -214,6 +216,7 @@ async function upsertDevice(req, res) {
   try { saveConfig(); } catch (e) { return send(res, 500, { error: 'Could not write config.json: ' + e.message }); }
   let go2rtcNote = null;
   if (type === 'dahua' && d.live) go2rtcNote = await registerGo2rtc(id, d);
+  if (type === 'dahua') { d.events = b.events !== false; syncEventChannels(); }
   checkOne(type, id);
   send(res, 200, { ok: true, id, go2rtc: go2rtcNote });
 }
@@ -377,7 +380,7 @@ setInterval(checkAll, Math.max(5, +config.healthEvery || 15) * 1000);
 setTimeout(checkAll, 1000);
 function healthStream(req, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-  res.write(`retry: 3000\nevent: snapshot\ndata: ${JSON.stringify({ health, events: events.slice(0, 100), every: Math.max(5, +config.healthEvery || 15) })}\n\n`);
+  res.write(`retry: 3000\nevent: snapshot\ndata: ${JSON.stringify({ health, events: events.slice(0, 100), every: Math.max(5, +config.healthEvery || 15), obs: recentObs.slice(0, 100), evstate: evStates() })}\n\n`);
   streams.add(res);
   const ka = setInterval(() => res.write(': keep-alive\n\n'), 20000);
   req.on('close', () => { clearInterval(ka); streams.delete(res); });
@@ -423,6 +426,82 @@ async function convertDwg(req, res) {
   });
 }
 
+/* ---------------- Dahua smart events (IVS / ANPR / counting) -> live observations ---------------- */
+// Opens GET with digest auth and keeps the response streaming (the event channel never ends)
+function openStream(url, user, pass, onRes, onErr) {
+  const go = headers => { const req = http.get(url, { headers }, r => onRes(r, req)); req.on('error', onErr); return req; };
+  const first = http.get(url, r => {
+    if (r.statusCode !== 401 || !user) { onRes(r, first); return; }
+    r.resume();
+    const h = String(r.headers['www-authenticate'] || ''), p = {}; h.replace(/(\w+)="?([^",]*)"?/g, (_, k, v) => { p[k] = v; });
+    if (/^Basic/i.test(h)) { go({ Authorization: 'Basic ' + Buffer.from(user + ':' + pass).toString('base64') }); return; }
+    const u = new URL(url), uri = u.pathname + u.search, nc = '00000001', cnonce = crypto.randomBytes(8).toString('hex');
+    const ha1 = md5(`${user}:${p.realm}:${pass}`), ha2 = md5(`GET:${uri}`), qop = p.qop ? p.qop.split(',')[0].trim() : '';
+    const response = qop ? md5(`${ha1}:${p.nonce}:${nc}:${cnonce}:${qop}:${ha2}`) : md5(`${ha1}:${p.nonce}:${ha2}`);
+    let auth = `Digest username="${user}", realm="${p.realm}", nonce="${p.nonce}", uri="${uri}", response="${response}"`;
+    if (qop) auth += `, qop=${qop}, nc=${nc}, cnonce="${cnonce}"`; if (p.opaque) auth += `, opaque="${p.opaque}"`;
+    go({ Authorization: auth });
+  });
+  first.on('error', onErr);
+  return first;
+}
+const OBJ_TYPE = t => /vehicle|car|truck|bus|motor|nonmotor/i.test(t || '') ? 'vehicle' : /human|person|people|face/i.test(t || '') ? 'person' : /ship|boat|vessel/i.test(t || '') ? 'vessel' : t ? 'other' : null;
+// Turn one Dahua event block into an observation the app can place on the map
+function parseDahuaEvent(text) {
+  const m = text.match(/Code=([^;\r\n]+);action=([^;\r\n]+);index=(\d+)(?:;data=([\s\S]*))?/); if (!m) return null;
+  const [, code, action, index] = m; let data = {};
+  if (m[4]) { const j = m[4].trim(); const end = j.lastIndexOf('}'); try { data = JSON.parse(end > 0 ? j.slice(0, end + 1) : j); } catch (e) { data = {}; } }
+  if (code === 'HeartBeat' || code === 'NewFile' || code === 'TimeChange' || code === 'NTPAdjustTime') return null;
+  const obj = data.Object || (data.Objects && data.Objects[0]) || {}, car = data.TrafficCar || {};
+  const box = obj.BoundingBox || (data.Vehicle && data.Vehicle.BoundingBox) || null;
+  let type = OBJ_TYPE(obj.ObjectType || (car.PlateNumber ? 'Vehicle' : '') || data.Type);
+  if (!type && /Traffic|Vehicle|Parking|ANPR/i.test(code)) type = 'vehicle';
+  if (!type && /Human|Face|NumberStat|People|Crowd/i.test(code)) type = 'person';
+  if (!type && /VideoMotion|CrossLine|CrossRegion|Intrusion|Tripwire/i.test(code)) type = 'other';
+  return { code, action, index: +index, type, dir: data.Direction || data.EnterOrLeave || null, plate: car.PlateNumber || (data.Plate && data.Plate.Text) || null,
+    rule: data.Name || data.RuleName || null, box: Array.isArray(box) && box.length === 4 ? box.map(Number) : null,
+    count: data.Number != null ? +data.Number : data.EnteredSubtotal ? { in: +data.EnteredSubtotal.Total || 0, out: +((data.ExitedSubtotal || {}).Total) || 0 } : null };
+}
+const eventChans = {};   // dahua id -> { req, state, since, last, n, err }
+const recentObs = [];
+function pushObs(key, ob) { const o = { key, t: Date.now(), ...ob }; recentObs.unshift(o); if (recentObs.length > 200) recentObs.length = 200; pushSse('obs', o); }
+function startEvents(id, c) {
+  const ch = eventChans[id] || (eventChans[id] = { n: 0 }); ch.cfg = JSON.stringify(c); ch.state = 'connecting'; ch.err = null;
+  const url = `${dahuaBase(c)}/cgi-bin/eventManager.cgi?action=attach&codes=%5BAll%5D&heartbeat=5`;
+  const retry = why => { if (ch.stopped) return; ch.state = 'retrying'; ch.err = why; pushSse('evstate', { key: 'dahua:' + id, state: ch.state, err: why }); clearTimeout(ch.timer); ch.timer = setTimeout(() => startEvents(id, c), 15000); };
+  ch.req = openStream(url, c.user, c.pass, (res, req) => {
+    ch.req = req;
+    if (res.statusCode !== 200) { res.resume(); return retry(`camera answered HTTP ${res.statusCode}${res.statusCode === 401 ? ' (login refused)' : res.statusCode === 404 ? ' (event API not supported)' : ''}`); }
+    ch.state = 'connected'; ch.since = Date.now(); pushSse('evstate', { key: 'dahua:' + id, state: 'connected' });
+    // multipart/x-mixed-replace: each part has a Content-Length header and a body "Code=...;action=...;index=...;data={...}"
+    let buf = Buffer.alloc(0);
+    res.on('data', chunk => {
+      buf = Buffer.concat([buf, chunk]); ch.last = Date.now();
+      for (;;) {
+        const he = buf.indexOf('\r\n\r\n'); if (he < 0) break;
+        const head = buf.subarray(0, he).toString(), m = head.match(/Content-Length:\s*(\d+)/i);
+        if (!m) { const t = head.slice(head.indexOf('Code=')); if (head.includes('Code=')) { const ob = parseDahuaEvent(t); if (ob) { ch.n++; pushObs('dahua:' + id, ob); } } buf = buf.subarray(he + 4); continue; }
+        const len = +m[1]; if (buf.length < he + 4 + len) break;
+        const body = buf.subarray(he + 4, he + 4 + len).toString(); buf = buf.subarray(he + 4 + len);
+        for (const blk of body.split(/\r?\n(?=Code=)/)) { const ob = parseDahuaEvent(blk); if (ob) { ch.n++; pushObs('dahua:' + id, ob); } }
+      }
+      if (buf.length > 1e6) buf = buf.subarray(buf.length - 1e5);
+    });
+    res.on('end', () => retry('event stream closed'));
+    res.on('error', e => retry(e.message));
+  }, e => retry(e.message));
+}
+function syncEventChannels() {
+  for (const [id, c] of Object.entries(config.dahua || {})) {
+    const ch = eventChans[id];
+    if (c.events === false) { if (ch) { ch.stopped = true; clearTimeout(ch.timer); try { ch.req && ch.req.destroy(); } catch (e) {} delete eventChans[id]; } continue; }
+    if (!ch || ch.cfg !== JSON.stringify(c)) { if (ch) { clearTimeout(ch.timer); try { ch.req && ch.req.destroy(); } catch (e) {} } startEvents(id, c); }
+  }
+  for (const id of Object.keys(eventChans)) if (!(config.dahua || {})[id]) { const ch = eventChans[id]; ch.stopped = true; clearTimeout(ch.timer); try { ch.req && ch.req.destroy(); } catch (e) {} delete eventChans[id]; }
+}
+setInterval(syncEventChannels, 10000); setTimeout(syncEventChannels, 1500);
+const evStates = () => Object.fromEntries(Object.entries(eventChans).map(([id, ch]) => ['dahua:' + id, { state: ch.state, since: ch.since || null, last: ch.last || null, n: ch.n, err: ch.err }]));
+
 /* ---------------- static files ---------------- */
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 function serveStatic(req, res, pathname) {
@@ -459,6 +538,16 @@ http.createServer((req, res) => {
   if (u.pathname.startsWith('/api/devices') && req.method !== 'GET' && me.role !== 'admin') return send(res, 403, { error: 'Only admins can add or remove devices' });
   if (u.pathname === '/api/devices/test' && req.method === 'POST') return testDevice(req, res);
   if (u.pathname === '/api/cad/convert' && req.method === 'POST') return convertDwg(req, res);
+  if (u.pathname === '/api/obs/test' && req.method === 'POST') {
+    if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
+    return readBody(req).then(b => {
+      const key = String(b.key || ''); if (!/^(dahua):[\w-]+$/.test(key)) return send(res, 400, { error: 'Unknown camera' });
+      const kinds = [{ code: 'CrossLineDetection', type: 'vehicle', dir: 'LeftToRight', plate: 'PEN' + (1000 + Math.floor(Math.random() * 9000)) }, { code: 'CrossRegionDetection', type: 'person' }, { code: 'CrossLineDetection', type: 'vehicle', dir: 'RightToLeft' }];
+      const k = kinds[Math.floor(Math.random() * kinds.length)], x = 1500 + Math.random() * 5000, y = 3500 + Math.random() * 4000;
+      pushObs(key, { ...k, action: 'Pulse', index: 0, rule: 'Test event', test: true, box: [x - 400, y - 600, x + 400, y] });
+      send(res, 200, { ok: true });
+    }, e => send(res, 400, { error: e.message }));
+  }
   if (u.pathname === '/api/devices' && req.method === 'POST') {
     if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON only' });
     return upsertDevice(req, res);

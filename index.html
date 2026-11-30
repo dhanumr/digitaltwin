@@ -198,6 +198,9 @@ dialog.locdlg.ovdlg{width:min(1120px,96vw)}
 .ovtable th.sortable{cursor:pointer;user-select:none}
 .ovtable td.mono{font-family:var(--mono);font-size:11px}
 
+.lbl.o{background:#d65cf0;color:#1a0420;border-color:#d65cf0}
+#modeSeg button{font-family:var(--body)}
+
 /* Locations */
 .locbar{display:flex;align-items:center;gap:6px}
 .locbar select{max-width:220px;padding:6px 8px}
@@ -247,6 +250,11 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <button data-s="60" aria-pressed="false">60×</button>
       <button data-s="300" aria-pressed="false">300×</button>
     </div>
+    <div class="seg" role="group" aria-label="Data source" id="modeSeg" title="What drives the twin: the simulation, the cameras, or both">
+      <button data-m="sim" aria-pressed="false">Simulated</button>
+      <button data-m="live" aria-pressed="false">Live</button>
+      <button data-m="blend" aria-pressed="true">Blended</button>
+    </div>
     <button class="btn" id="ovBtn" title="All cameras and antennas, every location">Device overview</button>
     <button class="alert-btn" id="alertBtn"><span class="dot"></span><span id="alertTxt">No active alerts</span></button>
   </header>
@@ -262,6 +270,11 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <div id="hsChips" style="margin:6px 0;display:flex;gap:4px;flex-wrap:wrap"></div>
       <p class="note" id="hsMon"></p>
       <button class="btn" id="hsOverview" style="width:100%;margin-top:6px">All devices, all locations…</button>
+    </section>
+    <section class="blk" id="obsBox">
+      <h2>Camera activity</h2>
+      <div class="hs-big" id="obsBig"></div>
+      <p class="note" id="obsSub"></p>
     </section>
     <section class="blk">
       <h2>Quay cranes</h2>
@@ -292,6 +305,7 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
         <label><input type="checkbox" id="L_ants" checked> Antennas</label>
         <label><input type="checkbox" id="L_status" checked> Device status markers</label>
         <label><input type="checkbox" id="L_cad" checked> CAD model</label>
+        <label><input type="checkbox" id="L_obs" checked> Camera detections</label>
         <label><input type="checkbox" id="L_labels" checked> Labels</label>
       </div>
     </section>
@@ -371,6 +385,8 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <div class="alerts" id="devCams"></div>
       <h2>Antennas</h2>
       <div class="alerts" id="devAnts"></div>
+      <h2>Observed activity (cameras)</h2>
+      <div class="devlog" id="obsLog"></div>
       <h2>Up / down log</h2>
       <div class="devlog" id="devLog"></div>
       <h2>Real view capture</h2>
@@ -1543,12 +1559,12 @@ function flyToPoint(x, z, dist = 170) { const dir = cam.position.clone().sub(con
 cam.position.set(...VIEWS.overview[0]); controls.target.set(...VIEWS.overview[1]);
 
 /* ================= Layers ================= */
-const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, proj: true, ants: true, status: true, cad: true, labels: true };
+const layers = { containers: true, traffic: true, heat: false, cctv: false, blind: false, proj: true, ants: true, status: true, cad: true, obs: true, labels: true };
 function applyLayers() {
   const bi = builtinShown;
   blockGfx.forEach(b => { b.im.visible = bi && layers.containers; b.heat.visible = bi && layers.heat; b.rtg.visible = bi; });
   vesselGfx.forEach(g => { g.im.visible = layers.containers; g.g.visible = bi; });
-  [cabIM, chIM, ldIM].forEach(m => m.visible = bi && layers.traffic);
+  [cabIM, chIM, ldIM].forEach(m => m.visible = bi && layers.traffic && simTraffic);
   craneGfx.forEach(c => { c.g.visible = bi; });
   BUILTIN_STATIC.forEach(o => { o.visible = bi; });
   land.material[2] = bi ? landTopMat : landPlainMat;
@@ -1761,6 +1777,7 @@ function renderInspector(force) {
     const cal = (k, lab, min, max, step, fmt) => `<div class="ctl"><label for="cal_${k}">${lab}</label><output id="calo_${k}">${fmt(c[k])}</output><input type="range" id="cal_${k}" data-cal="${k}" min="${min}" max="${max}" step="${step}" value="${k === 'yaw' ? ((c.yaw + 540) % 360) - 180 : c[k]}"></div>`;
     h = `<div><h3>${esc(c.name || c.id)}</h3><div class="sub">${c.name ? c.id + ' · ' : ''}${T.name} · FOV ${T.fov}° · range ${T.range} m</div></div>
       <div id="devHealthLine"></div>
+      <div id="camEvLine"></div>
       <dl class="kv"><dt>Position</dt><dd>${c.x.toFixed(0)}, ${c.z.toFixed(0)} m</dd><dt>Area covered</dt><dd>${((coverage.perCam[c.id] || 0) * 36).toLocaleString()} m²</dd><dt>Terminal coverage</dt><dd>${(coverage.pct * 100).toFixed(1)}%</dd></dl>
       <h2>Live feed</h2>
       <label class="field">Source<select id="cs_kind">${Object.entries(SRC_KINDS).map(([k, v]) => `<option value="${k}"${k === sk ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1796,7 +1813,7 @@ function renderInspector(force) {
       <dl class="kv"><dt>Queue outside</dt><dd>${Sim.gate.queue.length} trucks</dd><dt>External trucks inside</dt><dd>${Sim.gate.visits.length}</dd><dt>Avg turnaround (1 h)</dt><dd>${m.turn.toFixed(0)} min</dd></dl>`;
   }
   body.innerHTML = h;
-  if (sel.kind === 'cam') { updateSrcRows(); renderLiveBits(); }
+  if (sel.kind === 'cam') { updateSrcRows(); renderLiveBits(); renderCamEvents(); }
   if (sel.kind === 'ant') { updateAntRows(); renderAntTele(); }
   renderHealthLine();
 }
@@ -1855,6 +1872,7 @@ $('#inspBody').addEventListener('click', e => {
   if (a.dataset.act === 'rmcam') { if (through) exitThrough(); removeDevice('cam', selCam()); return; }
   if (a.dataset.act === 'rmant') { removeDevice('ant', selAnt()); return; }
   if (a.dataset.act === 'through') { const c = selCam(); if (c) enterThrough(c); return; }
+  if (a.dataset.act === 'testobs') { const c = selCam(); if (c && camKey(c)) fetch('api/obs/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: camKey(c) }) }); return; }
   if (a.dataset.act === 'move') { moveDevice(selCam() || selAnt()); return; }
   if (a.dataset.act === 'editdev') { const c = selCam(), an = selAnt(); if (c) openDevDlg('cam', c); else if (an) openDevDlg('ant', an); return; }
   if (a.dataset.act === 'feedApply') {
@@ -1974,7 +1992,7 @@ $('#placeCancel').addEventListener('click', stopPlacing);
 function showTab(id) {
   $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === id));
   ['sched', 'alerts', 'whatif', 'devices', 'insp'].forEach(k => $('#p_' + k).hidden = k !== id);
-  if (id === 'devices') { renderDevices(); checkProxy(); }
+  if (id === 'devices') { renderDevices(); checkProxy(); renderObsPanel(); }
   if (id === 'insp') renderInspector(true); if (id === 'sched') renderSchedule(); if (id === 'alerts') renderAlerts();
 }
 $$('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -2471,7 +2489,7 @@ function monitored() {
 // ---- server connection (Server-Sent Events)
 function startHealthStream() {
   if (!window.EventSource) return;
-  const es = new EventSource('api/health/stream');
+  const es = new EventSource('api/health/stream'); attachObs(es);
   es.addEventListener('snapshot', e => { const d = JSON.parse(e.data); for (const k in devHealth) delete devHealth[k]; Object.assign(devHealth, d.health); healthEvents = d.events || []; healthEvery = d.every || 15; healthConn = 'live'; onHealthChange(); });
   es.addEventListener('health', e => { const h = JSON.parse(e.data); devHealth[h.key] = h; healthConn = 'live'; onHealthChange(); });
   es.addEventListener('event', e => { healthEvents.unshift(JSON.parse(e.data)); if (healthEvents.length > 300) healthEvents.length = 300; onHealthChange(); });
@@ -2543,6 +2561,110 @@ function showStatusLabel(el, name, st, x, y, z) {
   el.className = 'lbl' + (st.state === 'offline' ? ' f' : st.state === 'degraded' ? ' w' : '');
   el.textContent = bad ? `⚠ ${name} · ${ST_TXT[st.state]}` : name;
   placeLabel(el, x, y, z, layers.status && (bad || layers.labels));
+}
+
+/* ================= Camera input: Dahua smart events become observed objects on the map and feed the simulation ================= */
+const obsList = [];                    // newest first: { key, t, code, type, dir, plate, box, x, z, cam }
+const evState = {};                    // "dahua:id" -> { state, last, n, err }
+const OBS_TTL = 120e3;
+let simMode = store.get('vai-twin.mode') || 'blend';   // sim | live | blend
+const obsGroup = new THREE.Group(); scene.add(obsGroup);
+const OBS_COL = { vehicle: 0xd65cf0, person: 0x5cf0e0, vessel: 0xf0d65c, other: 0xffffff };
+const obsGeo = { vehicle: box(12, 3.2, 2.8), person: new THREE.CylinderGeometry(0.9, 0.9, 3.6, 10), vessel: box(80, 10, 18), other: new THREE.OctahedronGeometry(2.4) };
+const obsRay = new THREE.Raycaster(), obsCam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 3000);
+// Where on the ground a detection is: the bottom-centre of its box, cast through the calibrated camera
+function placeObs(ob) {
+  const c = cams.find(x => camKey(x) === ob.key); if (!c) return false;
+  ob.cam = c.id; ob.camName = c.name || c.id;
+  const aspect = (c.live && mediaAspect(c.live.el)) || 16 / 9;
+  let hit = null;
+  if (ob.box) {
+    const [x1, , x2, y2] = ob.box, nx = ((x1 + x2) / 2 / 8192) * 2 - 1, ny = 1 - (y2 / 8192) * 2;
+    poseLens(c, obsCam, aspect); obsRay.setFromCamera(new THREE.Vector2(nx, ny), obsCam);
+    const p = new THREE.Vector3(); if (obsRay.ray.intersectPlane(groundPlane, p) && Math.hypot(p.x - c.x, p.z - c.z) < 600) hit = p;
+  }
+  if (!hit) { const yaw = c.yaw * Math.PI / 180, d = Math.max(15, Math.min(80, c.h / Math.tan(Math.max(5, c.tilt) * Math.PI / 180))); hit = { x: c.x + Math.cos(yaw) * d, z: c.z + Math.sin(yaw) * d }; }
+  ob.x = hit.x; ob.z = hit.z; return true;
+}
+function addObs(ob) {
+  if (obsList.some(o => o.t === ob.t && o.key === ob.key && o.code === ob.code)) return;
+  // a plate read right after a tripwire crossing is the same vehicle: add the plate instead of counting it twice
+  if (ob.plate && ob.type === 'vehicle') {
+    const twin = obsList.find(o => o.key === ob.key && o.type === 'vehicle' && !o.plate && Math.abs(o.t - ob.t) < 4000);
+    if (twin) { twin.plate = ob.plate; if (twin.gfx) twin.gfx.lbl.textContent = `Vehicle · ${ob.plate}${twin.test ? ' (test)' : ''}`; onObsChange(); return; }
+  }
+  if (!placeObs(ob)) { obsList.unshift(ob); trimObs(); return; }   // camera at another location: keep for the log only
+  const mat = new THREE.MeshStandardMaterial({ color: OBS_COL[ob.type || 'other'], emissive: OBS_COL[ob.type || 'other'], emissiveIntensity: 0.6, transparent: true });
+  const m = new THREE.Mesh(obsGeo[ob.type] || obsGeo.other, mat);
+  const cam0 = cams.find(x => x.id === ob.cam); m.rotation.y = -(cam0 ? cam0.yaw : 0) * Math.PI / 180 + Math.PI / 2;
+  m.position.set(ob.x, ob.type === 'vessel' ? 5 : ob.type === 'person' ? 1.8 : 1.8, ob.z); m.castShadow = true; m.userData = { kind: 'cam', id: ob.cam };
+  const ring = new THREE.Mesh(new THREE.RingGeometry(5, 6, 32), new THREE.MeshBasicMaterial({ color: OBS_COL[ob.type || 'other'], transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(ob.x, 0.6, ob.z);
+  obsGroup.add(m, ring); ob.gfx = { m, ring, lbl: mkLabel('o') };
+  ob.gfx.lbl.textContent = `${ob.type === 'vehicle' ? 'Vehicle' : ob.type === 'person' ? 'Person' : ob.type === 'vessel' ? 'Vessel' : 'Activity'}${ob.plate ? ' · ' + ob.plate : ''}${ob.test ? ' (test)' : ''}`;
+  obsList.unshift(ob); trimObs(); onObsChange();
+}
+function dropObsGfx(o) { if (!o.gfx) return; obsGroup.remove(o.gfx.m, o.gfx.ring); o.gfx.m.material.dispose(); o.gfx.ring.material.dispose(); o.gfx.ring.geometry.dispose(); o.gfx.lbl.remove(); o.gfx = null; }
+function trimObs() { while (obsList.length > 300) dropObsGfx(obsList.pop()); }
+function syncObs(rt) {
+  const now = Date.now(); obsGroup.visible = simMode !== 'sim' && layers.obs;
+  for (const o of obsList) {
+    if (!o.gfx) continue;
+    const age = now - o.t;
+    if (age > OBS_TTL) { dropObsGfx(o); continue; }
+    const k = 1 - age / OBS_TTL, pulse = (rt * 1.2 + o.t / 1000) % 1;
+    o.gfx.m.material.opacity = 0.35 + 0.65 * k; o.gfx.ring.scale.setScalar(1 + pulse * 2); o.gfx.ring.material.opacity = 0.8 * (1 - pulse) * k;
+    placeLabel(o.gfx.lbl, o.x, 10, o.z, obsGroup.visible && age < 45e3);
+  }
+}
+// ---- counts from cameras at this location
+function obsStats(minutes = 15) {
+  const since = Date.now() - minutes * 60e3, here = obsList.filter(o => o.cam && o.t >= since && !o.test);
+  const veh = here.filter(o => o.type === 'vehicle'), ppl = here.filter(o => o.type === 'person');
+  const inb = veh.filter(o => /LeftToRight|Enter|In/i.test(o.dir || '')).length, outb = veh.filter(o => /RightToLeft|Leave|Exit|Out/i.test(o.dir || '')).length;
+  return { veh: veh.length, vph: veh.length * 60 / minutes, ppl: ppl.length, inb, outb, lastPlate: (veh.find(o => o.plate) || {}).plate || null, n: here.length, cams: new Set(here.map(o => o.cam)).size };
+}
+// Blended mode: external truck demand follows what the gate cameras count (needs at least a few minutes of events)
+setInterval(() => {
+  if (simMode !== 'blend') return;
+  const st = obsStats(20); if (st.veh < 3) return;
+  const hr = (Sim.t / 3600) % 24, diurnal = 0.35 + 0.85 * Math.exp(-(((hr - 10.5) / 3) ** 2)) + 0.7 * Math.exp(-(((hr - 16) / 2.6) ** 2));
+  const target = clamp(st.vph / (62 * diurnal), 0.4, 2);
+  P.gateDemand = +(P.gateDemand * 0.7 + target * 0.3).toFixed(2); syncControls();
+}, 30e3);
+function applyMode() {
+  store.set('vai-twin.mode', simMode);
+  $$('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === simMode));
+  simTraffic = simMode !== 'live'; applyLayers(); renderObsPanel();
+}
+let simTraffic = true;
+$$('#modeSeg button').forEach(b => b.addEventListener('click', () => { simMode = b.dataset.m; applyMode(); }));
+// ---- panels
+let obsTimer = 0;
+function onObsChange() { clearTimeout(obsTimer); obsTimer = setTimeout(() => { renderObsPanel(); renderCamEvents(); }, 150); }
+function renderObsPanel() {
+  const st = obsStats(15), el = $('#obsBox'); if (!el) return;
+  const camsWithEvents = cams.filter(c => camKey(c) && evState[camKey(c)]);
+  const conn = camsWithEvents.filter(c => evState[camKey(c)].state === 'connected').length;
+  $('#obsBig').innerHTML = `${st.veh}<small> vehicles · ${st.ppl} people (15 min)</small>`;
+  $('#obsSub').textContent = (simMode === 'sim' ? 'Simulated only: camera input is ignored. ' : simMode === 'live' ? 'Live: the map shows only what cameras detect; simulated trucks are hidden. ' : 'Blended: camera detections drive gate demand; simulation fills the gaps. ')
+    + (healthConn !== 'live' ? 'Camera events need the local server.' : camsWithEvents.length ? `${conn}/${camsWithEvents.length} camera event channel${camsWithEvents.length > 1 ? 's' : ''} connected.` : 'No Dahua cameras at this location yet.')
+    + (st.lastPlate ? ` Last plate: ${st.lastPlate}.` : '') + (st.inb + st.outb ? ` In ${st.inb} / out ${st.outb}.` : '');
+  const log = $('#obsLog'); if (!log || $('#p_devices').hidden) return;
+  const rows = obsList.filter(o => o.cam).slice(0, 30);
+  log.innerHTML = rows.length ? rows.map(o => `<div data-oc="${o.cam}"><time>${new Date(o.t).toLocaleTimeString()}</time><span><b style="color:#${OBS_COL[o.type || 'other'].toString(16).padStart(6, '0')}">${o.type || 'activity'}</b>${o.plate ? ' · ' + esc(o.plate) : ''}${o.dir ? ' · ' + esc(o.dir) : ''} <span class="muted">${esc(o.camName)} · ${esc(o.code)}${o.rule ? ' · ' + esc(o.rule) : ''}${o.test ? ' · test' : ''}</span></span></div>`).join('')
+    : `<div class="empty">No camera detections yet. Enable smart events (IVS) on the Dahua cameras, or use "Send test event" on a camera.</div>`;
+}
+function renderCamEvents() {
+  const el = $('#camEvLine'); if (!el) return; const c = selCam(); if (!c) return; const k = camKey(c);
+  if (!k) { el.innerHTML = '<p class="note">Smart events are read from Dahua cameras added through the local server.</p>'; return; }
+  const e = evState[k], n = obsList.filter(o => o.key === k && Date.now() - o.t < 3600e3).length;
+  el.innerHTML = `<p class="note">Smart events: <b class="${e && e.state === 'connected' ? 'okc' : 'warnc'}">${e ? e.state : healthConn === 'live' ? 'not started' : 'server not connected'}</b>${e && e.err ? ' · ' + esc(e.err) : ''} · ${n} detection${n === 1 ? '' : 's'} in the last hour</p>${me && me.role === 'admin' ? '<div class="btnrow"><button class="btn" data-act="testobs">Send test event</button></div>' : ''}`;
+}
+function attachObs(es) {
+  es.addEventListener('snapshot', e => { const d = JSON.parse(e.data); Object.assign(evState, d.evstate || {}); (d.obs || []).slice().reverse().forEach(o => { if (Date.now() - o.t < 3600e3) addObs(o); }); onObsChange(); });
+  es.addEventListener('obs', e => addObs(JSON.parse(e.data)));
+  es.addEventListener('evstate', e => { const d = JSON.parse(e.data); evState[d.key] = { ...(evState[d.key] || {}), ...d }; onObsChange(); });
 }
 
 /* ================= Signed-in user (only when served by the local proxy) ================= */
@@ -3146,7 +3268,7 @@ function frame(now) {
   let simDt = dtR * speed; while (simDt > 0) { const d = Math.min(simDt, 1); step(Sim, P, d); simDt -= d; }
   if (tween) { tween.k = Math.min(1, tween.k + dtR / tween.dur); const k = smooth(tween.k); cam.position.lerpVectors(tween.p0, tween.p1, k); controls.target.lerpVectors(tween.t0, tween.t1, k); if (tween.k >= 1) tween = null; }
   if (through) poseThrough(); else controls.update();
-  syncScene(rt); syncAnts(rt); syncDeviceStatus(rt); tickFeeds(dtR);
+  syncScene(rt); syncAnts(rt); syncDeviceStatus(rt); syncObs(rt); tickFeeds(dtR);
   renderer.render(scene, cam);
   uiAcc += dtR; slowAcc += dtR;
   if (uiAcc > 0.5) { uiAcc = 0; renderKPIs(); renderAlerts(); renderInspector(false); }
@@ -3155,7 +3277,7 @@ function frame(now) {
 }
 setTimeout(() => {
   warmup(); syncControls(); computeCoverage(); applyLayers(); resize();
-  renderKPIs(); renderSchedule(); renderAlerts(); renderHealthSummary();
+  renderKPIs(); renderSchedule(); renderAlerts(); renderHealthSummary(); applyMode();
   $('#loading').hidden = true;
   requestAnimationFrame(t => { last = t; frame(t); });
 }, 20);
