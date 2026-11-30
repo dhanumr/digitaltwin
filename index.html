@@ -175,6 +175,29 @@ select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;
 .cadt td.num{font-family:var(--mono);white-space:nowrap}
 .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 
+.tracebar{margin-top:8px;padding:8px;border:1px dashed var(--accent);border-radius:6px}
+
+dialog.locdlg.ovdlg{width:min(1120px,96vw)}
+.ovdlg form{max-height:90vh;overflow:auto}
+.ovhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ovhead h3{margin-right:auto}
+.ovtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.ovt{background:var(--panel-2);border-radius:6px;padding:8px 10px;cursor:pointer;border:1px solid transparent;position:relative}
+.ovt:hover{border-color:var(--line)}
+.ovt span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.ovt b{font-family:var(--display);font-size:30px;font-weight:600;line-height:1.1}
+.ovt.ok b{color:var(--ok)} .ovt.warn b{color:var(--warn)} .ovt.crit b{color:var(--crit)} .ovt.info b{color:var(--sea)}
+.ovlocs tr[data-loc],.ovtable tr[data-i]{cursor:pointer}
+.ovlocs tr[data-loc]:hover td,.ovtable tr[data-i]:hover td{background:var(--panel-2)}
+.okc{color:var(--ok)} .warnc{color:var(--warn)} .critc{color:var(--crit)}
+.ovfilters{display:flex;gap:8px;flex-wrap:wrap}
+.ovfilters input,.ovfilters select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:6px 8px;color:var(--fg)}
+.ovfilters input{flex:1 1 220px}
+.ovscroll{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.ovtable th{position:sticky;top:0;background:var(--panel);z-index:1}
+.ovtable th.sortable{cursor:pointer;user-select:none}
+.ovtable td.mono{font-family:var(--mono);font-size:11px}
+
 /* Locations */
 .locbar{display:flex;align-items:center;gap:6px}
 .locbar select{max-width:220px;padding:6px 8px}
@@ -224,6 +247,7 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <button data-s="60" aria-pressed="false">60×</button>
       <button data-s="300" aria-pressed="false">300×</button>
     </div>
+    <button class="btn" id="ovBtn" title="All cameras and antennas, every location">Device overview</button>
     <button class="alert-btn" id="alertBtn"><span class="dot"></span><span id="alertTxt">No active alerts</span></button>
   </header>
 
@@ -237,6 +261,7 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <div class="hs-big" id="hsBig"></div>
       <div id="hsChips" style="margin:6px 0;display:flex;gap:4px;flex-wrap:wrap"></div>
       <p class="note" id="hsMon"></p>
+      <button class="btn" id="hsOverview" style="width:100%;margin-top:6px">All devices, all locations…</button>
     </section>
     <section class="blk">
       <h2>Quay cranes</h2>
@@ -271,15 +296,22 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
     </section>
     <section class="blk">
       <h2>CAD drawing (3D site model)</h2>
-      <p class="note" id="cadHint">Upload the AutoCAD drawing of this location as DXF. Closed outlines become 3D buildings, yard blocks and paved areas by layer. DWG works too when the local server and the free ODA File Converter are installed.</p>
-      <div class="btnrow"><label class="btn" style="cursor:pointer">Upload DXF / DWG<input type="file" id="cadFile" accept=".dxf,.dwg" hidden></label><button class="btn danger" id="cadClear">Remove</button></div>
+      <p class="note" id="cadHint">Upload the AutoCAD drawing of this location as PDF or DXF. Closed outlines become 3D buildings, yard blocks and paved areas by layer. Scanned PDFs become an underlay you can trace over. DWG works too when the local server and the free ODA File Converter are installed.</p>
+      <div class="btnrow"><label class="btn" style="cursor:pointer">Upload PDF / DXF / DWG<input type="file" id="cadFile" accept=".pdf,.dxf,.dwg,application/pdf" hidden></label><button class="btn" id="cadTrace" title="Click corners on the map to draw an outline">Trace outline</button><button class="btn danger" id="cadClear">Remove</button></div>
+      <div id="traceBar" hidden class="tracebar">
+        <div id="traceDraw"><p class="note">Click the corners on the map. Click the first point again (or Finish) to close. <b id="traceN"></b></p>
+          <div class="btnrow"><button class="btn" id="traceUndo">Undo point</button><button class="btn primary" id="traceDone">Finish</button><button class="btn" id="traceCancel">Cancel</button></div></div>
+        <div id="traceSave" hidden><div class="grid2"><label class="field">Type<select id="traceType"><option value="building">Building</option><option value="yard">Yard block</option><option value="quay">Quay / paved area</option><option value="wall">Fence / wall</option></select></label>
+          <label class="field">Height (m)<input id="traceH" type="number" min="0" max="300" step="0.1" value="12"></label></div>
+          <div class="btnrow"><button class="btn primary" id="traceOk">Add to model</button></div></div>
+      </div>
       <p class="status" id="cadMsg"></p>
       <div id="cadCtl" hidden>
         <p class="note" id="cadInfo"></p>
-        <div class="btnrow"><button class="btn primary" id="cadLayers">Layers &amp; heights…</button><button class="btn" id="cadFit">Re-centre</button></div>
+        <div class="btnrow"><button class="btn primary" id="cadLayers">Layers &amp; heights…</button><button class="btn" id="cadCalib">Calibrate scale</button><button class="btn" id="cadFit">Re-centre</button></div>
         <div class="grid2"><label class="field">Drawing units<select id="cad_units"><option value="0">Auto (from file)</option><option value="6">Metres</option><option value="4">Millimetres</option><option value="5">Centimetres</option><option value="2">Feet</option><option value="1">Inches</option></select></label>
         <label class="field" style="flex-direction:row;align-items:center;gap:6px;margin-top:16px"><input type="checkbox" id="cad_flip"> Mirror</label></div>
-        <div class="ctl"><label for="cad_scale">Scale</label><output id="cado_scale"></output><input type="range" id="cad_scale" min="0.5" max="2" step="0.005"></div>
+        <div class="ctl"><label for="cad_scale">Scale</label><output id="cado_scale"></output><input type="range" id="cad_scale" min="-1.5" max="1.5" step="0.001"></div>
         <div class="ctl"><label for="cad_x">Move along quay</label><output id="cado_x"></output><input type="range" id="cad_x" min="-1500" max="1500" step="1"></div>
         <div class="ctl"><label for="cad_z">Move inland</label><output id="cado_z"></output><input type="range" id="cad_z" min="-600" max="900" step="1"></div>
         <div class="ctl"><label for="cad_rot">Rotate</label><output id="cado_rot"></output><input type="range" id="cad_rot" min="-180" max="180" step="0.25"></div>
@@ -418,6 +450,24 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <button type="button" class="btn" id="locCancel">Cancel</button>
       <button type="submit" class="btn primary" id="locSave">Save and open</button>
     </div>
+  </form>
+</dialog>
+
+<dialog class="locdlg ovdlg" id="ovDlg">
+  <form method="dialog">
+    <div class="ovhead"><h3>Device overview</h3><span class="muted" id="ovCount"></span><button type="button" class="btn" id="ovCsv">Export CSV</button><button type="button" class="btn" id="ovClose">Close</button></div>
+    <div class="ovtiles" id="ovTiles"></div>
+    <h2>By location</h2>
+    <table class="list ovlocs" id="ovLocs"></table>
+    <h2>All devices</h2>
+    <div class="ovfilters">
+      <input id="ovQ" type="search" placeholder="Search name, IP, model, location…">
+      <select id="ovSt"><option value="">All statuses</option><option value="offline">Offline</option><option value="degraded">Degraded</option><option value="online">Online</option><option value="unknown">Checking</option><option value="sim">Simulated</option></select>
+      <select id="ovType"><option value="">Cameras and antennas</option><option value="cam">Cameras</option><option value="ant">Antennas</option></select>
+      <select id="ovLoc"></select>
+    </div>
+    <div class="ovscroll"><table class="list ovtable" id="ovTable"></table></div>
+    <p class="note">Click a row to fly to the device on the 3D map. Status updates live from the VAI-TWIN server; Dahua and Mimosa devices are checked at every location, other feeds while their location is open.</p>
   </form>
 </dialog>
 
@@ -1805,6 +1855,10 @@ canvas.addEventListener('pointerup', e => {
   const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
   ray.setFromCamera(mouse, cam);
   if (through) return;
+  if (tracing && !$('#traceDraw').hidden) {
+    const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p)) traceClick(p.x, p.z);
+    return;
+  }
   if (placeFn) {
     const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && Math.abs(p.x) < HALF - 5 && p.z > -2 && p.z < 352) { const f = placeFn; stopPlacing(); f(p.x, p.z); }
     return;
@@ -2348,7 +2402,7 @@ function startHealthStream() {
 let healthTimer = 0;
 function onHealthChange() {
   clearTimeout(healthTimer);
-  healthTimer = setTimeout(() => { evalAlerts(Sim, P); renderAlerts(); renderHealthSummary(); if (!$('#p_devices').hidden) renderDevices(); renderHealthLine(); }, 100);
+  healthTimer = setTimeout(() => { evalAlerts(Sim, P); renderAlerts(); renderHealthSummary(); if (!$('#p_devices').hidden) renderDevices(); renderHealthLine(); renderOverview(); }, 100);
 }
 // browser-checked devices (URL feeds and status URLs) are re-evaluated on a timer too
 setInterval(() => { if (cams.some(c => c.live && !camKey(c)) || ants.some(a => a.mode === 'url')) onHealthChange(); }, 5000);
@@ -2535,23 +2589,24 @@ const cad = { data: null, name: '', group: new THREE.Group(), p: { units: 0, sca
 scene.add(cad.group);
 try { Object.assign(cad.p, JSON.parse(store.get(CAD_KEY) || '{}')); } catch (e) {}
 function saveCad() { store.set(CAD_KEY, JSON.stringify(cad.p)); }
-const cadScale = () => (cad.p.units ? CAD_UNITS[cad.p.units] || 1 : CAD_UNITS[cad.data.units] || (Math.max(cad.data.bbox[2] - cad.data.bbox[0], cad.data.bbox[3] - cad.data.bbox[1]) > 5000 ? 0.001 : 1)) * cad.p.scale;
+const cadScale = () => (cad.data.mpu && !cad.p.units ? cad.data.mpu : cad.p.units ? CAD_UNITS[cad.p.units] || 1 : CAD_UNITS[cad.data.units] || (Math.max(cad.data.bbox[2] - cad.data.bbox[0], cad.data.bbox[3] - cad.data.bbox[1]) > 5000 ? 0.001 : 1)) * cad.p.scale;
 function buildCad() {
   const G = cad.group; G.children.slice().forEach(o => { G.remove(o); o.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); });
-  if (!cad.data) return;
-  const d = cad.data, s = cadScale(), [bx0, by0, bx1, by1] = d.bbox, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+  const traced = (cad.p.traced || []).map(t => ({ layer: t.layer, pts: t.pts, closed: true, world: true }));
+  if (!cad.data && !traced.length) { renderCadUI(); return; }
+  const d = cad.data || { ents: [], layers: {}, bbox: [0, 0, 1, 1] }, s = cad.data ? cadScale() : 1, [bx0, by0, bx1, by1] = d.bbox, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
   const rot = cad.p.rot * Math.PI / 180, cr = Math.cos(rot), sr = Math.sin(rot), fl = cad.p.mirror ? 1 : -1;   // drawing Y (north) -> world -z unless mirrored
   const W = ([x, y]) => { const u = (x - cx) * s, v = (y - cy) * s * fl; return [cad.p.x + u * cr - v * sr, cad.p.z + u * sr + v * cr]; };   // drawing -> world (x, z)
   const byLayer = {};
-  for (const e of d.ents) (byLayer[e.layer] || (byLayer[e.layer] = [])).push(e);
+  for (const e of d.ents.concat(traced)) (byLayer[e.layer] || (byLayer[e.layer] = [])).push(e);
   let shapes = 0;
   for (const [layer, list] of Object.entries(byLayer)) {
     const m = cad.p.map[layer] || (cad.p.map[layer] = { type: guessLayer(layer), h: CAD_DEF_H[guessLayer(layer)] });
     if (m.type === 'ignore') continue;
-    const colr = m.type === 'building' ? 0xd3d6d2 : m.type === 'yard' ? 0xc9822c : m.type === 'quay' ? 0x8a9396 : ACI[d.layers[layer].color] || 0xd8dcd8;
+    const colr = m.type === 'building' ? 0xd3d6d2 : m.type === 'yard' ? 0xc9822c : m.type === 'quay' ? 0x8a9396 : ACI[(d.layers[layer] || {}).color] || 0xd8dcd8;
     const linePos = [], solid = [];
     for (const e of list) {
-      const pts = e.pts.map(W);
+      const pts = e.world ? e.pts : e.pts.map(W);
       const area = e.closed && pts.length > 2 && ['building', 'yard', 'quay'].includes(m.type);
       if (area && shapes < 6000) { solid.push(pts); shapes++; }
       else for (let k = 1; k < pts.length + (e.closed ? 1 : 0); k++) { const a = pts[k - 1], b = pts[k % pts.length]; linePos.push(a[0], 0, a[1], b[0], 0, b[1]); }
@@ -2602,12 +2657,15 @@ function autoTurn() {
   cad.p.rot = ((cad.p.rot + 540) % 360) - 180;
 }
 function renderCadUI() {
-  const has = !!cad.data; $('#cadCtl').hidden = !has; $('#cadHint').hidden = has;
+  const nt = (cad.p.traced || []).length, has = !!cad.data || nt > 0; $('#cadCtl').hidden = !has; $('#cadHint').hidden = has;
   if (!has) return;
+  if (!cad.data) { $('#cadInfo').textContent = `${nt} traced outline${nt > 1 ? 's' : ''} (no drawing loaded)`; return; }
   const d = cad.data, s = cadScale(), w = (d.bbox[2] - d.bbox[0]) * s, h = (d.bbox[3] - d.bbox[1]) * s;
-  $('#cadInfo').textContent = `${cad.name} · ${d.ents.length.toLocaleString()} shapes on ${Object.keys(d.layers).length} layers · ${w.toFixed(0)} × ${h.toFixed(0)} m` + (d.inserts ? ` · ${d.inserts} block references not drawn (explode them in AutoCAD to include)` : '');
+  $('#cadInfo').textContent = `${cad.name} · ${d.ents.length.toLocaleString()} shapes on ${Object.keys(d.layers).length} ${d.fromPdf && !d.pdfLayers ? 'colour groups (the PDF has no layers)' : 'layers'} · ${w.toFixed(0)} × ${h.toFixed(0)} m` + (nt ? ` · ${nt} traced` : '')
+    + (d.inserts ? ` · ${d.inserts} block references not drawn (explode them in AutoCAD to include)` : '')
+    + (d.fromPdf && !cad.p.calibrated ? ' · Scale not calibrated yet: use Calibrate scale on a known distance.' : '');
   $('#cad_units').value = String(cad.p.units || 0); $('#cad_flip').checked = !!cad.p.mirror;
-  for (const k of ['scale', 'x', 'z', 'rot']) { $('#cad_' + k).value = cad.p[k]; $('#cado_' + k).textContent = k === 'scale' ? '×' + (+cad.p[k]).toFixed(2) : k === 'rot' ? cad.p[k] + '°' : cad.p[k] + ' m'; }
+  for (const k of ['scale', 'x', 'z', 'rot']) { $('#cad_' + k).value = k === 'scale' ? Math.log10(cad.p.scale) : cad.p[k]; $('#cado_' + k).textContent = k === 'scale' ? '×' + (+cad.p[k]).toPrecision(3) + (cad.p.calibrated ? ' ✓' : '') : k === 'rot' ? cad.p[k] + '°' : cad.p[k] + ' m'; }
 }
 async function clearCad() { cad.data = null; buildCad(); await blobStore.del('cad:' + LOC.id); renderCadUI(); }
 
@@ -2623,16 +2681,26 @@ $('#cadFile').addEventListener('change', async e => {
       if (r.status === 404 || r.status === 405) throw new Error('DWG needs the local server (node server/proxy.js). Or save the drawing as DXF in AutoCAD.');
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Conversion failed (HTTP ' + r.status + ')'); }
       text = await r.text(); name = f.name.replace(/\.dwg$/i, '.dxf');
+    } else if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+      const r = await importPdf(f, msg);
+      if (r.raster) { msg.className = 'status ok'; msg.textContent = 'This PDF has no vector outlines (it is scanned or an image), so it is now the site image. Line it up under Site image, then use Trace outline to draw buildings and blocks.'; flyTo(...VIEWS.plan); return; }
+      Object.assign(cad.p, { units: 0, scale: 1, x: 0, z: 175, rot: 0, mirror: false, map: {}, calibrated: false });
+      cad.data = r.data; cad.name = r.name;
+      for (const l of Object.keys(r.data.layers)) { const t = guessLayer(l); cad.p.map[l] = { type: t, h: CAD_DEF_H[t] }; }
+      autoTurn(); buildCad();
+      await blobStore.set('cad:' + LOC.id, { name: r.name, data: r.data }); saveCad();
+      msg.className = 'status ok'; msg.textContent = `Read ${r.data.ents.length} outlines (${r.closed} closed) from the PDF. Set the layer types, then use Calibrate scale on a known distance.`;
+      flyTo(...VIEWS.plan); openCadLayers(); return;
     } else if (/\.dxf$/i.test(f.name)) text = await f.text();
-    else throw new Error('Choose a .dxf file (or .dwg with the local server).');
+    else throw new Error('Choose a .pdf or .dxf file (or .dwg with the local server).');
     await loadCadText(text, name, true);
     await blobStore.set('cad:' + LOC.id, { name, text }); saveCad();
     msg.className = 'status ok'; msg.textContent = 'Drawing loaded. Check the layer types and heights, then line it up with the site.';
     flyTo(...VIEWS.plan); openCadLayers();
   } catch (ex) { msg.className = 'status err'; msg.textContent = ex.message; }
 });
-$('#cadClear').addEventListener('click', () => { if (confirm('Remove the CAD drawing from this location?')) { clearCad(); $('#cadMsg').textContent = ''; } });
-for (const k of ['scale', 'x', 'z', 'rot']) $('#cad_' + k).addEventListener('input', e => { cad.p[k] = +e.target.value; renderCadUI(); clearTimeout(cad.t); cad.t = setTimeout(() => { buildCad(); saveCad(); }, 120); });
+$('#cadClear').addEventListener('click', () => { if (confirm('Remove the CAD drawing and traced outlines from this location?')) { cad.p.traced = []; saveCad(); clearCad(); $('#cadMsg').textContent = ''; } });
+for (const k of ['scale', 'x', 'z', 'rot']) $('#cad_' + k).addEventListener('input', e => { cad.p[k] = k === 'scale' ? Math.pow(10, +e.target.value) : +e.target.value; renderCadUI(); clearTimeout(cad.t); cad.t = setTimeout(() => { buildCad(); saveCad(); }, 120); });
 $('#cad_units').addEventListener('change', e => { cad.p.units = +e.target.value; buildCad(); saveCad(); });
 $('#cad_flip').addEventListener('change', e => { cad.p.mirror = e.target.checked; buildCad(); saveCad(); });
 $('#cadFit').addEventListener('click', () => { cad.p.x = 0; cad.p.z = 175; cad.p.rot = 0; cad.p.scale = 1; buildCad(); saveCad(); flyTo(...VIEWS.plan); });
@@ -2640,8 +2708,10 @@ $('#cadFit').addEventListener('click', () => { cad.p.x = 0; cad.p.z = 175; cad.p
 // ---- layer mapping dialog
 const cadDlg = $('#cadDlg');
 function openCadLayers() {
-  if (!cad.data) return;
-  const rows = Object.entries(cad.data.layers).sort((a, b) => b[1].n - a[1].n);
+  const lay = { ...(cad.data ? cad.data.layers : {}) };
+  for (const t of cad.p.traced || []) { const l = lay[t.layer] || (lay[t.layer] = { n: 0, closed: 0, color: 30 }); l.n++; l.closed++; }
+  if (!Object.keys(lay).length) return;
+  const rows = Object.entries(lay).sort((a, b) => b[1].n - a[1].n);
   $('#cadRows').innerHTML = rows.map(([name, l]) => { const m = cad.p.map[name]; return `<tr data-l="${esc(name)}"><td><span class="sw" style="background:#${(ACI[l.color] || 0xd8dcd8).toString(16).padStart(6, '0')}"></span>${esc(name)}</td><td class="num">${l.n}${l.closed ? ` <span class="muted">(${l.closed} closed)</span>` : ''}</td>
     <td><select data-k="type">${Object.entries(CAD_TYPES).map(([k, v]) => `<option value="${k}"${k === m.type ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
     <td><input data-k="h" type="number" min="0" max="300" step="0.1" value="${m.h}" style="width:70px"></td></tr>`; }).join('');
@@ -2657,19 +2727,230 @@ $('#cadApply').addEventListener('click', () => { buildCad(); saveCad(); cadDlg.c
 $('#cadDlgClose').addEventListener('click', () => cadDlg.close());
 
 // ---- restore this location's drawing
-setTimeout(async () => { const c = await blobStore.get('cad:' + LOC.id); if (c && c.text) { try { await loadCadText(c.text, c.name); } catch (e) {} } renderCadUI(); }, 0);
+setTimeout(async () => { const c = await blobStore.get('cad:' + LOC.id); if (c && c.text) { try { await loadCadText(c.text, c.name); } catch (e) {} } else if (c && c.data) { cad.data = c.data; cad.name = c.name; } buildCad(); renderCadUI(); }, 0);
 
 // ---- PDF drawings as a flat underlay: render page 1 and use it as the site image
 let pdfLib = null;
 function loadPdfJs() { return pdfLib || (pdfLib = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'; s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'; res(window.pdfjsLib); }; s.onerror = () => rej(new Error('Could not load the PDF reader')); document.head.appendChild(s); })); }
-async function pdfToImage(file) {
-  const lib = await loadPdfJs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise, page = await doc.getPage(1);
+async function pdfToImage(file, pageNo = 1) {
+  const lib = await loadPdfJs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise, page = await doc.getPage(Math.min(pageNo, doc.numPages));
   const v1 = page.getViewport({ scale: 1 }), k = Math.min(4, 4096 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: k });
   const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
   await page.render({ canvasContext: g, viewport: vp }).promise;
   return new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('Could not render the PDF')), 'image/png'));
 }
+
+/* ================= AutoCAD PDF plots -> 3D: vector paths by PDF layer, scale calibration, tracing for scanned sheets ================= */
+const mulM = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+async function pdfPages(file) { const lib = await loadPdfJs(); const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise; return { lib, doc }; }
+async function extractPdfVectors(lib, doc, pageNo) {
+  const page = await doc.getPage(pageNo), ops = await page.getOperatorList(), O = lib.OPS;
+  let groups = {}; try { const cfg = await doc.getOptionalContentConfig(); groups = (cfg && cfg.getGroups && cfg.getGroups()) || {}; } catch (e) {}
+  const hasLayers = Object.keys(groups).length > 0;
+  let ctm = [1, 0, 0, 1, 0, 0]; const stack = [], mc = []; let stroke = [0, 0, 0], fill = [0, 0, 0];
+  const ents = [];
+  const hex = c => { const k = c.some(v => v > 1) ? 1 : 255; return '#' + c.slice(0, 3).map(v => Math.round(v * k).toString(16).padStart(2, '0')).join(''); };
+  const curLayer = () => { for (let i = mc.length - 1; i >= 0; i--) if (mc[i]) return mc[i]; return hasLayers ? '(no layer)' : 'Colour ' + hex(stroke); };
+  const T = (x, y) => [ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]];
+  const bez = (p0, p1, p2, p3, out) => { for (let k = 1; k <= 8; k++) { const t = k / 8, u = 1 - t; out.push([u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]); } };
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i], a = ops.argsArray[i];
+    if (fn === O.save) stack.push(ctm.slice());
+    else if (fn === O.restore) ctm = stack.pop() || ctm;
+    else if (fn === O.transform) ctm = mulM(a, ctm);
+    else if (fn === O.paintFormXObjectBegin) { stack.push(ctm.slice()); if (a && a[0]) ctm = mulM(a[0], ctm); }
+    else if (fn === O.paintFormXObjectEnd) ctm = stack.pop() || ctm;
+    else if (fn === O.beginMarkedContentProps) mc.push(a && a[0] === 'OC' && a[1] && a[1].id ? ((groups[a[1].id] || {}).name || a[1].id) : null);
+    else if (fn === O.beginMarkedContent) mc.push(null);
+    else if (fn === O.endMarkedContent) mc.pop();
+    else if (fn === O.setStrokeRGBColor) stroke = Array.from(a);
+    else if (fn === O.setFillRGBColor) fill = Array.from(a);
+    else if (fn === O.constructPath) {
+      const [pops, coords] = a, layer = curLayer(); let j = 0, cur = null, start = null, pts = null;
+      const flush = closed => { if (pts && pts.length > 1) { const f = pts[0], l = pts[pts.length - 1]; const auto = Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-3; if (auto) pts.pop(); ents.push({ layer, pts, closed: closed || auto }); } pts = null; };
+      for (const op of pops) {
+        if (op === O.moveTo) { flush(false); cur = T(coords[j++], coords[j++]); start = cur; pts = [cur]; }
+        else if (op === O.lineTo) { cur = T(coords[j++], coords[j++]); (pts || (pts = [start || cur])).push(cur); }
+        else if (op === O.curveTo) { const p1 = T(coords[j++], coords[j++]), p2 = T(coords[j++], coords[j++]), p3 = T(coords[j++], coords[j++]); bez(cur, p1, p2, p3, pts || (pts = [cur])); cur = p3; }
+        else if (op === O.curveTo2) { const p2 = T(coords[j++], coords[j++]), p3 = T(coords[j++], coords[j++]); bez(cur, cur, p2, p3, pts || (pts = [cur])); cur = p3; }
+        else if (op === O.curveTo3) { const p1 = T(coords[j++], coords[j++]), p3 = T(coords[j++], coords[j++]); bez(cur, p1, p3, p3, pts || (pts = [cur])); cur = p3; }
+        else if (op === O.closePath) { flush(true); cur = start; }
+        else if (op === O.rectangle) { flush(false); const x = coords[j++], y = coords[j++], w = coords[j++], h = coords[j++]; ents.push({ layer, pts: [T(x, y), T(x + w, y), T(x + w, y + h), T(x, y + h)], closed: true }); }
+      }
+      flush(false);
+    }
+  }
+  // drop the sheet border / title-block frame (one outline enclosing nearly the whole page)
+  const vp = page.getViewport({ scale: 1 }), pw = vp.width, ph = vp.height;
+  const big = e => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [x, y] of e.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return (x1 - x0) > pw * 0.9 && (y1 - y0) > ph * 0.85; };
+  const kept = ents.filter(e => !big(e));
+  if (!kept.length) return null;
+  const layers = {};
+  for (const e of kept) { const l = layers[e.layer] || (layers[e.layer] = { n: 0, closed: 0, color: 7 }); l.n++; if (e.closed && e.pts.length > 2) l.closed++; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const e of kept) for (const [x, y] of e.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  // until calibrated, size the drawing to roughly the width of the terminal
+  return { ents: kept, layers, units: -1, inserts: 0, skipped: ents.length - kept.length, bbox: [x0, y0, x1, y1], mpu: (HALF * 2) / Math.max(1, x1 - x0), fromPdf: true, pdfLayers: hasLayers };
+}
+// Upload handler part for PDFs: pick the page, try vectors, otherwise fall back to an underlay to trace over
+async function importPdf(file, msg) {
+  const { lib, doc } = await pdfPages(file);
+  let pageNo = 1;
+  if (doc.numPages > 1) {
+    const v = prompt(`This PDF has ${doc.numPages} pages. Which page is the site plan?`, '1'); if (v === null) throw new Error('Cancelled');
+    pageNo = clamp(parseInt(v, 10) || 1, 1, doc.numPages);
+  }
+  msg.textContent = `Reading vector outlines from page ${pageNo}…`;
+  const data = await extractPdfVectors(lib, doc, pageNo);
+  const closed = data ? data.ents.filter(e => e.closed).length : 0;
+  if (!data || data.ents.length < 5) {
+    msg.textContent = 'No drawing outlines found (this looks like a scanned or image PDF). Using it as the site image so you can trace over it…';
+    const b = await shrinkImage(await pdfToImage(file, pageNo), 4096); await blobStore.set('site:' + LOC.id, b); await setSiteBlob(b); site.p.fromCapture = false; saveSite();
+    return { raster: true };
+  }
+  return { data, name: `${file.name} (page ${pageNo})`, closed };
+}
+
+// ---- scale calibration: click two points, enter the real distance
+let calib = null;
+const calibGeo = new THREE.SphereGeometry(2.5, 12, 8), calibMat = new THREE.MeshBasicMaterial({ color: 0x57b6c9 });
+function calibMarker(x, z) { const m = new THREE.Mesh(calibGeo, calibMat); m.position.set(x, 1.5, z); scene.add(m); return m; }
+$('#cadCalib').addEventListener('click', () => {
+  if (!cad.data && !(cad.p.traced || []).length) return;
+  calib && calib.marks.forEach(m => scene.remove(m)); calib = { marks: [] };
+  startPlace('Calibrate: click the first end of a known distance (for example a scale bar or a quay length)', (x1, z1) => {
+    calib.marks.push(calibMarker(x1, z1));
+    startPlace('Now click the other end', (x2, z2) => {
+      calib.marks.push(calibMarker(x2, z2));
+      setTimeout(() => {
+        const d = Math.hypot(x2 - x1, z2 - z1), v = prompt(`Those points are ${d.toFixed(1)} m apart in the model. What is the real distance in metres?`);
+        calib.marks.forEach(m => scene.remove(m)); calib = null;
+        const real = parseFloat(v); if (!real || real <= 0 || !d) return;
+        cad.p.scale *= real / d; cad.p.calibrated = true; buildCad(); saveCad();
+        const msg = $('#cadMsg'); msg.className = 'status ok'; msg.textContent = `Scale calibrated: ${real} m. Now move and rotate the drawing to line it up.`;
+      }, 30);
+    });
+  });
+});
+
+// ---- tracing outlines by hand (for scanned plans, or anything the drawing lacks)
+let tracing = null;
+const traceMat = new THREE.LineBasicMaterial({ color: 0xf0a93c }), traceDot = new THREE.MeshBasicMaterial({ color: 0xf0a93c });
+function traceRedraw() {
+  if (tracing.line) { scene.remove(tracing.line); tracing.line.geometry.dispose(); }
+  tracing.dots.forEach(d => scene.remove(d)); tracing.dots = [];
+  if (!tracing.pts.length) return;
+  const g = new THREE.BufferGeometry().setFromPoints(tracing.pts.map(([x, z]) => new THREE.Vector3(x, 1.2, z)));
+  tracing.line = new THREE.Line(g, traceMat); scene.add(tracing.line);
+  tracing.pts.forEach(([x, z]) => { const d = new THREE.Mesh(calibGeo, traceDot); d.position.set(x, 1.2, z); scene.add(d); tracing.dots.push(d); });
+  $('#traceN').textContent = tracing.pts.length + ' point' + (tracing.pts.length === 1 ? '' : 's');
+}
+function traceClick(x, z) {
+  const p = tracing.pts;
+  if (p.length > 2 && Math.hypot(p[0][0] - x, p[0][1] - z) < Math.max(4, cam.position.distanceTo(controls.target) / 120)) { traceFinish(); return; }
+  p.push([x, z]); traceRedraw();
+}
+function traceStop() { if (!tracing) return; if (tracing.line) scene.remove(tracing.line); tracing.dots.forEach(d => scene.remove(d)); tracing = null; $('#traceBar').hidden = true; canvas.style.cursor = ''; }
+function traceFinish() { if (!tracing || tracing.pts.length < 3) return; $('#traceSave').hidden = false; $('#traceDraw').hidden = true; }
+$('#cadTrace').addEventListener('click', () => {
+  if (through) exitThrough(); stopPlacing(); traceStop();
+  tracing = { pts: [], dots: [], line: null }; $('#traceBar').hidden = false; $('#traceSave').hidden = true; $('#traceDraw').hidden = false; $('#traceN').textContent = '0 points';
+  canvas.style.cursor = 'crosshair'; if (cam.position.y < 400) flyTo(...VIEWS.plan);
+});
+$('#traceUndo').addEventListener('click', () => { if (tracing) { tracing.pts.pop(); traceRedraw(); } });
+$('#traceDone').addEventListener('click', traceFinish);
+$('#traceCancel').addEventListener('click', traceStop);
+$('#traceType').addEventListener('change', e => { $('#traceH').value = CAD_DEF_H[e.target.value]; });
+$('#traceOk').addEventListener('click', () => {
+  if (!tracing) return;
+  const type = $('#traceType').value, h = Math.max(0, +$('#traceH').value || 0), layer = 'Traced: ' + CAD_TYPES[type].replace(/ \(.*\)/, '');
+  (cad.p.traced || (cad.p.traced = [])).push({ layer, pts: tracing.pts.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]) });
+  const m = cad.p.map[layer] || (cad.p.map[layer] = { type, h }); m.type = type; m.h = h;
+  traceStop(); buildCad(); saveCad();
+  const msg = $('#cadMsg'); msg.className = 'status ok'; msg.textContent = `Outline added to "${layer}". Trace another, or change its height under Layers & heights.`;
+});
+
+/* ================= Device overview: every camera and antenna across all locations ================= */
+const ovDlg = $('#ovDlg'); let ovSort = { k: 'status', dir: 1 };
+const ST_ORDER = { offline: 0, degraded: 1, unknown: 2, online: 3, sim: 4 };
+const readJson = k => { try { return JSON.parse(store.get(k)) || []; } catch (e) { return []; } };
+function allDevices() {
+  const out = [];
+  for (const l of LOCS) {
+    const here = l.id === LOC.id;
+    const cs = here ? cams : readJson('vai-twin.cams.' + l.id), as = here ? ants : readJson('vai-twin.ants.' + l.id);
+    for (const c of cs) {
+      if (!c.src || c.src.kind === 'none') continue;
+      const k = camKey(c), st = here ? deviceStatus(c) : k ? proxyStatus(k) : { state: 'unknown', detail: 'Checked while this location is open' };
+      const pd = k ? (proxyDevices.dahua || {})[c.src.url] || {} : {};
+      let ip = pd.host || ''; if (!ip && c.src.url && /^https?:/i.test(c.src.url)) { try { ip = new URL(c.src.url).host; } catch (e) {} }
+      out.push({ kind: 'cam', id: c.id, loc: l, here, name: c.name || c.id, type: 'Camera', model: (k && devHealth[k] && devHealth[k].model) || (k ? 'Dahua' : SRC_SHORT[c.src.kind]), ip: ip || (c.src.kind === 'upload' ? 'uploaded image' : ''), st, metric: st.latency != null ? st.latency + ' ms' : '' });
+    }
+    for (const a of as) {
+      const k = antKey(a), st = here ? deviceStatus(a) : k ? proxyStatus(k) : a.mode === 'url' ? { state: 'unknown', detail: 'Checked while this location is open' } : { state: 'sim', detail: 'Simulated' };
+      const pm = k ? (proxyDevices.mimosa || {})[a.ref] || {} : {}, live = here && a.tm;
+      let ip = pm.host || ''; if (!ip && a.mode === 'url' && a.ref) { try { ip = new URL(a.ref, location.href).host; } catch (e) {} }
+      out.push({ kind: 'ant', id: a.id, loc: l, here, name: a.name, type: 'Antenna', model: (a.mode === 'mimosa' ? 'Mimosa · ' : '') + (ANT_KINDS[a.kind] || ''), ip, st,
+        metric: [live && live.signal != null && st.state !== 'offline' ? live.signal.toFixed(0) + ' dBm' : '', st.latency != null ? st.latency + ' ms' : ''].filter(Boolean).join(' · ') });
+    }
+  }
+  return out;
+}
+const stPill = st => `<span class="pill" style="color:#${ST_COL[st.state].toString(16).padStart(6, '0')};border-color:currentColor">${ST_TXT[st.state]}</span>`;
+function renderOverview() {
+  if (!ovDlg.open) return;
+  const all = allDevices();
+  const cnt = (arr, s) => arr.filter(d => d.st.state === s).length;
+  const camN = all.filter(d => d.kind === 'cam').length, antN = all.length - camN;
+  const tiles = [['Cameras', camN, ''], ['Antennas', antN, ''], ['Online', cnt(all, 'online'), 'ok'], ['Degraded', cnt(all, 'degraded'), 'warn'], ['Offline', cnt(all, 'offline'), 'crit'], ['Checking', cnt(all, 'unknown'), ''], ['Simulated', cnt(all, 'sim'), 'info']];
+  $('#ovTiles').innerHTML = tiles.map(([l, v, c]) => `<div class="ovt ${c}" data-st="${l === 'Checking' ? 'unknown' : l === 'Simulated' ? 'sim' : l.toLowerCase()}"><span>${l}</span><b>${v}</b></div>`).join('');
+  $('#ovLocs').innerHTML = `<tr><th>Location</th><th>Cameras</th><th>Antennas</th><th>Online</th><th>Degraded</th><th>Offline</th><th></th></tr>` + LOCS.map(l => {
+    const d = all.filter(x => x.loc.id === l.id), real = d.filter(x => x.st.state !== 'sim');
+    return `<tr data-loc="${esc(l.id)}"><td><b>${esc(l.name)}</b>${l.id === LOC.id ? ' <span class="pill">open</span>' : ''}</td><td>${d.filter(x => x.kind === 'cam').length}</td><td>${d.filter(x => x.kind === 'ant').length}</td>
+      <td class="okc">${cnt(d, 'online')}</td><td class="warnc">${cnt(d, 'degraded') || ''}</td><td class="critc">${cnt(d, 'offline') || ''}</td><td class="muted">${real.length ? Math.round(cnt(d, 'online') / real.length * 100) + '% up' : ''}</td></tr>`;
+  }).join('');
+  // filters
+  const q = $('#ovQ').value.trim().toLowerCase(), fs = $('#ovSt').value, ft = $('#ovType').value, fl = $('#ovLoc').value;
+  let rows = all.filter(d => (!fs || d.st.state === fs) && (!ft || d.kind === ft) && (!fl || d.loc.id === fl) && (!q || [d.name, d.ip, d.model, d.loc.name, d.id].join(' ').toLowerCase().includes(q)));
+  const key = { name: d => d.name.toLowerCase(), type: d => d.type, loc: d => d.loc.name, status: d => ST_ORDER[d.st.state], ip: d => d.ip, model: d => d.model, seen: d => -(d.st.lastSeen || 0), metric: d => d.st.latency ?? 1e9 }[ovSort.k];
+  rows.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * ovSort.dir || a.name.localeCompare(b.name); });
+  ovDlg._rows = rows;
+  const th = (k, l) => `<th data-sort="${k}" class="sortable">${l}${ovSort.k === k ? (ovSort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+  $('#ovTable').innerHTML = `<tr>${th('name', 'Name')}${th('type', 'Type')}${th('loc', 'Location')}${th('status', 'Status')}${th('ip', 'IP / source')}${th('model', 'Model')}${th('seen', 'Last seen')}${th('metric', 'Latency / signal')}</tr>` +
+    (rows.length ? rows.map((d, i) => `<tr data-i="${i}" title="${esc(d.st.detail || '')}"><td><b>${esc(d.name)}</b><br><span class="muted">${d.id}</span></td><td>${d.type}</td><td>${esc(d.loc.name)}</td><td>${stPill(d.st)}</td><td class="mono">${esc(d.ip) || '—'}</td><td>${esc(d.model)}</td><td class="mono">${d.st.lastSeen ? clock(d.st.lastSeen) : '—'}</td><td class="mono">${esc(d.metric) || '—'}</td></tr>`).join('')
+      : `<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">No devices match.</td></tr>`);
+  $('#ovCount').textContent = `${rows.length} of ${all.length} devices · ${healthConn === 'live' ? 'live from the server' : healthConn === 'lost' ? 'server connection lost' : 'server monitor off'} · updated ${new Date().toLocaleTimeString()}`;
+}
+function openOverview() {
+  $('#ovLoc').innerHTML = '<option value="">All locations</option>' + LOCS.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
+  ovDlg.showModal(); checkProxy().then(renderOverview); renderOverview();
+}
+$('#ovBtn').addEventListener('click', openOverview);
+$('#hsOverview').addEventListener('click', e => { e.stopPropagation(); openOverview(); });
+$('#ovClose').addEventListener('click', () => ovDlg.close());
+['#ovQ', '#ovSt', '#ovType', '#ovLoc'].forEach(id => $(id).addEventListener('input', renderOverview));
+$('#ovTiles').addEventListener('click', e => { const t = e.target.closest('[data-st]'); if (!t) return; const v = ['online', 'degraded', 'offline', 'unknown', 'sim'].includes(t.dataset.st) ? t.dataset.st : ''; $('#ovSt').value = $('#ovSt').value === v ? '' : v; if (t.dataset.st === 'cameras') $('#ovType').value = 'cam'; if (t.dataset.st === 'antennas') $('#ovType').value = 'ant'; renderOverview(); });
+$('#ovLocs').addEventListener('click', e => { const r = e.target.closest('[data-loc]'); if (r) { $('#ovLoc').value = $('#ovLoc').value === r.dataset.loc ? '' : r.dataset.loc; renderOverview(); } });
+$('#ovTable').addEventListener('click', e => {
+  const s = e.target.closest('[data-sort]'); if (s) { ovSort = { k: s.dataset.sort, dir: ovSort.k === s.dataset.sort ? -ovSort.dir : 1 }; renderOverview(); return; }
+  const r = e.target.closest('[data-i]'); if (!r) return; const d = ovDlg._rows[+r.dataset.i];
+  ovDlg.close();
+  if (d.here) select({ kind: d.kind, id: d.id }, true);
+  else { store.set('vai-twin.focus', JSON.stringify({ loc: d.loc.id, kind: d.kind, id: d.id })); openLoc(d.loc.id); }
+});
+$('#ovCsv').addEventListener('click', () => {
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = [['Name', 'ID', 'Type', 'Location', 'Status', 'Detail', 'IP / source', 'Model', 'Last seen', 'Latency / signal'].map(q).join(',')]
+    .concat((ovDlg._rows || []).map(d => [d.name, d.id, d.type, d.loc.name, ST_TXT[d.st.state], d.st.detail, d.ip, d.model, d.st.lastSeen ? new Date(d.st.lastSeen).toISOString() : '', d.metric].map(q).join(',')));
+  saveFile(new Blob([lines.join('\r\n')], { type: 'text/csv' }), `vai-twin-devices-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.csv`);
+});
+// a row clicked for another location: focus the device once that location has loaded
+setTimeout(() => {
+  let f = null; try { f = JSON.parse(store.get('vai-twin.focus') || 'null'); } catch (e) {}
+  if (!f || f.loc !== LOC.id) return; store.set('vai-twin.focus', 'null');
+  setTimeout(() => select({ kind: f.kind, id: f.id }, true), 800);
+}, 0);
 
 /* ================= Site image controls ================= */
 $('#siteFile').addEventListener('change', async e => {
