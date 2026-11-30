@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · VAI-TWIN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--bg:#0c1519;--panel:#111d22;--panel-2:#16252b;--line:#213840;--fg:#dbe7e5;--muted:#8aa3a2;--accent:#f0a93c;--crit:#ef6161;--ok:#5cc98a;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px var(--body);display:grid;place-items:center;padding:20px;
+  background-image:linear-gradient(rgba(87,182,201,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(87,182,201,.05) 1px,transparent 1px);background-size:40px 40px}
+main{width:min(380px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:28px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.brand b{font-family:var(--display);font-size:28px;font-weight:700;letter-spacing:.02em;display:block;line-height:1}
+.brand span{color:var(--muted);font-size:12px}
+h1{font-family:var(--display);font-size:20px;font-weight:600;margin:0 0 4px}
+p.lead{color:var(--muted);font-size:13px;margin:0 0 18px;line-height:1.45}
+form{display:flex;flex-direction:column;gap:12px}
+label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+input{font:inherit;color:var(--fg);background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:10px 11px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font:inherit;font-weight:600;background:var(--accent);color:#1b1205;border:0;border-radius:6px;padding:11px;cursor:pointer;margin-top:4px}
+button:disabled{opacity:.6;cursor:default}
+.err{color:var(--crit);font-size:12.5px;min-height:1em;margin:0}
+.foot{margin-top:18px;color:var(--muted);font-size:11.5px;line-height:1.45}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <svg width="40" height="40" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="6" fill="none" stroke="#f0a93c" stroke-width="1.5"/><path d="M9 27V9h3v18M22 27V9h3v18M7 11h22M18 11v7M15.5 18h5v3h-5z" stroke="#f0a93c" stroke-width="1.6" fill="none"/></svg>
+    <div><b>VAI-TWIN</b><span>Port operations digital twin</span></div>
+  </div>
+  <h1 id="title">Sign in</h1>
+  <p class="lead" id="lead">Use your VAI-TWIN account.</p>
+  <form id="f" autocomplete="on">
+    <label>User name<input id="user" name="username" autocomplete="username" required maxlength="32" autofocus></label>
+    <label>Password<input id="pass" name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+    <label id="pass2Row" hidden>Confirm password<input id="pass2" type="password" autocomplete="new-password" maxlength="128"></label>
+    <p class="err" id="err" role="alert"></p>
+    <button id="go" type="submit">Sign in</button>
+  </form>
+  <p class="foot" id="foot">Accounts are managed by your VAI-TWIN admin.</p>
+</main>
+<script>
+(async () => {
+  const $ = s => document.querySelector(s);
+  let setup = false;
+  try {
+    const st = await (await fetch('api/auth/state')).json();
+    if (st.user) { location.replace('./'); return; }
+    setup = st.setup;
+  } catch (e) { $('#err').textContent = 'Cannot reach the VAI-TWIN server.'; }
+  if (setup) {
+    $('#title').textContent = 'Create the admin account';
+    $('#lead').textContent = 'First run: choose the user name and password for the VAI-TWIN administrator. You can add more users after signing in.';
+    $('#pass').autocomplete = 'new-password'; $('#pass2Row').hidden = false; $('#pass2').required = true;
+    $('#go').textContent = 'Create account and sign in';
+    $('#foot').textContent = 'Passwords are stored hashed in server/users.json on this computer only.';
+  }
+  $('#f').addEventListener('submit', async e => {
+    e.preventDefault(); $('#err').textContent = '';
+    const user = $('#user').value.trim(), pass = $('#pass').value;
+    if (setup && pass !== $('#pass2').value) { $('#err').textContent = 'The passwords do not match.'; return; }
+    $('#go').disabled = true;
+    try {
+      const r = await fetch(setup ? 'api/auth/setup' : 'api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, pass }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Sign-in failed');
+      location.replace('./');
+    } catch (ex) { $('#err').textContent = ex.message; $('#pass').value = ''; $('#pass').focus(); }
+    finally { $('#go').disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>

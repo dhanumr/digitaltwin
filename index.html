@@ -89,7 +89,7 @@ main.stage canvas#c{display:block;width:100%;height:100%;touch-action:none}
 .loading{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--mono);color:var(--muted);background:#0a1218}
 
 .tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
-.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:10px 4px;color:var(--muted);font-family:var(--display);font-size:14px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:10px 2px;color:var(--muted);font-family:var(--display);font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 .tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
 .tabs .count{display:inline-block;min-width:16px;padding:0 4px;margin-left:4px;border-radius:8px;background:var(--crit);color:#200;font-family:var(--mono);font-size:10px;line-height:16px}
 .pane{padding:12px;display:flex;flex-direction:column;gap:12px}
@@ -198,6 +198,11 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <button class="btn" id="locAdd" title="Add a new terminal location">+ Add location</button>
       <button class="btn" id="locEdit" title="Edit or remove this location">Edit</button>
     </div>
+    <div class="locbar" id="userBar" hidden>
+      <span class="muted" id="userName"></span>
+      <button class="btn" id="usersBtn">Users</button>
+      <button class="btn" id="logoutBtn">Log out</button>
+    </div>
     <div class="clock" id="clock" aria-live="off">—</div>
     <div class="seg" role="group" aria-label="Simulation speed" id="speed">
       <button data-s="0" aria-pressed="false" title="Pause">❚❚</button>
@@ -285,7 +290,20 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <button role="tab" aria-selected="true" data-tab="sched">Berths</button>
       <button role="tab" aria-selected="false" data-tab="alerts">Alerts<span class="count" id="alertCount" hidden>0</span></button>
       <button role="tab" aria-selected="false" data-tab="whatif">What-if</button>
+      <button role="tab" aria-selected="false" data-tab="devices">Devices</button>
       <button role="tab" aria-selected="false" data-tab="insp">Inspect</button>
+    </div>
+    <div class="pane" id="p_devices" hidden>
+      <div class="btnrow"><button class="btn primary" id="devAddCam">+ Add camera</button><button class="btn primary" id="devAddAnt">+ Add antenna</button></div>
+      <p class="note" id="devProxy"></p>
+      <h2>Cameras with a feed</h2>
+      <div class="alerts" id="devCams"></div>
+      <h2>Antennas</h2>
+      <div class="alerts" id="devAnts"></div>
+      <h2>Real view capture</h2>
+      <p class="note">Refreshes every camera with a feed at this location, then stitches their calibrated images into one top-down picture of the site. Calibrate each camera first (Inspect, then View through camera).</p>
+      <div class="btnrow"><button class="btn primary" id="capRun">Capture real view</button><button class="btn" id="cap3d">Save 3D view as image</button></div>
+      <div id="capOut"></div>
     </div>
     <div class="pane" id="p_sched">
       <div>
@@ -360,6 +378,77 @@ dialog.locdlg::backdrop{background:rgba(3,8,10,.6)}
       <button type="button" class="btn danger spacer" id="locDelete">Remove location</button>
       <button type="button" class="btn" id="locCancel">Cancel</button>
       <button type="submit" class="btn primary" id="locSave">Save and open</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="locdlg" id="usersDlg">
+  <form method="dialog" id="usersForm">
+    <h3>Users</h3>
+    <div id="usersAdmin">
+      <div class="alerts" id="usersList"></div>
+      <h2 style="margin:6px 0 0">Add user</h2>
+      <div class="grid">
+        <label>User name<input id="u_name" maxlength="32" autocomplete="off"></label>
+        <label>Role<select id="u_role"><option value="operator">Operator (view, calibrate)</option><option value="admin">Admin (also devices, users)</option></select></label>
+        <label style="grid-column:1/-1">Password (8+ characters)<input id="u_pass" type="password" autocomplete="new-password" maxlength="128"></label>
+      </div>
+      <div class="btnrow"><button type="button" class="btn primary" id="u_add">Add user</button></div>
+    </div>
+    <h2 style="margin:6px 0 0">Change my password</h2>
+    <div class="grid">
+      <label>Current password<input id="u_cur" type="password" autocomplete="current-password" maxlength="128"></label>
+      <label>New password<input id="u_new" type="password" autocomplete="new-password" maxlength="128"></label>
+    </div>
+    <div class="btnrow"><button type="button" class="btn" id="u_pw">Change password</button></div>
+    <p class="status" id="u_msg"></p>
+    <div class="actions"><button type="button" class="btn" id="usersClose">Close</button></div>
+  </form>
+</dialog>
+
+<dialog class="locdlg" id="devDlg">
+  <form method="dialog" id="devForm">
+    <h3 id="devTitle">Add camera</h3>
+    <div class="grid">
+      <label>Name<input id="d_name" required maxlength="40" placeholder="e.g. Gate 1 entry"></label>
+      <label>Location<select id="d_loc"></select></label>
+    </div>
+    <div id="d_camFields">
+      <div class="grid">
+        <label>Lens<select id="d_lens"><option value="BUL">Bullet / fixed</option><option value="PAN">Panoramic 180°</option><option value="FSH">Fisheye 360°</option></select></label>
+        <label>Brand / source<select id="d_csrc"><option value="dahua">Dahua (through local proxy)</option><option value="mjpeg">MJPEG stream URL</option><option value="snapshot">Snapshot URL</option><option value="hls">HLS stream (.m3u8)</option><option value="video">Video URL</option><option value="none">None yet (plan only)</option></select></label>
+      </div>
+      <div class="grid" id="d_dahua">
+        <label>Camera IP / host<input id="d_host" placeholder="192.168.1.108" spellcheck="false"></label>
+        <label>HTTP port<input id="d_http" type="number" min="1" max="65535" placeholder="80"></label>
+        <label>Username<input id="d_user" autocomplete="off" placeholder="admin"></label>
+        <label>Password<input id="d_pass" type="password" autocomplete="new-password"></label>
+        <label>Channel<input id="d_chan" type="number" min="1" max="64" value="1"></label>
+        <label>Snapshot every (s)<input id="d_every" type="number" min="1" max="300" value="3"></label>
+        <label style="flex-direction:row;align-items:center;gap:8px;grid-column:1/-1"><input type="checkbox" id="d_live"> Live video through go2rtc (RTSP sub-stream)</label>
+      </div>
+      <label id="d_urlRow">Stream or image URL<input id="d_url" placeholder="https://…" spellcheck="false"></label>
+    </div>
+    <div id="d_antFields">
+      <div class="grid">
+        <label>Antenna type<select id="d_akind"><option value="link">Point-to-point radio link</option><option value="ap">Wi-Fi access point</option><option value="lte">Private LTE / 5G cell</option></select></label>
+        <label>Brand / source<select id="d_asrc"><option value="mimosa">Mimosa (SNMP through local proxy)</option><option value="url">Custom status URL (JSON)</option><option value="sim">Simulated</option></select></label>
+      </div>
+      <div class="grid" id="d_mimosa">
+        <label>Radio IP / host<input id="d_mhost" placeholder="192.168.1.20" spellcheck="false"></label>
+        <label>SNMP community<input id="d_comm" type="password" autocomplete="new-password" placeholder="public"></label>
+        <label>Interface index<input id="d_ifx" type="number" min="1" max="9999" value="1"></label>
+        <label>Poll every (s)<input id="d_apoll" type="number" min="3" max="600" value="15"></label>
+        <label>Signal OID (optional)<input id="d_sig" placeholder="from the Mimosa MIB" spellcheck="false"></label>
+        <label>SNR OID (optional)<input id="d_snr" placeholder="from the Mimosa MIB" spellcheck="false"></label>
+      </div>
+      <label id="d_aurlRow">Status URL<input id="d_aurl" placeholder="https://…/status.json" spellcheck="false"></label>
+    </div>
+    <p class="note" id="d_note"></p>
+    <p class="status err" id="d_err"></p>
+    <div class="actions">
+      <button type="button" class="btn" id="devCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="devSave">Save and place on map</button>
     </div>
   </form>
 </dialog>
@@ -1098,7 +1187,7 @@ async function startCamSource(c) {
   const isVid = kind === 'hls' || kind === 'video';
   const el = document.createElement(isVid ? 'video' : 'img');
   el.className = 'feed';
-  const L = c.live = { el, kind, status: 'connecting', webgl: true, last: 0, aspect: 16 / 9 };
+  const L = c.live = { el, kind, url, status: 'connecting', webgl: true, last: 0, aspect: 16 / 9 };
   const ok = () => { if (c.live !== L) return; L.status = 'live'; L.last = Date.now(); L.err = ''; attachTexture(c); refreshImgTex(L); updateProjection(c); renderLiveBits(); };
   const fail = msg => { if (c.live !== L) return; L.status = 'error'; L.err = msg; renderLiveBits(); };
   if (isVid) {
@@ -1135,7 +1224,7 @@ function tickFeeds(dt) {
   for (const c of cams) { const L = c.live; if (L && L.tex && L.kind === 'mjpeg' && L.el.complete) { refreshImgTex(L); L.last = Date.now(); } }
 }
 let camsLoaded = false;
-function saveCams() { if (camsLoaded) store.set(CAMS_KEY, JSON.stringify(cams.map(c => ({ id: c.id, type: c.type, x: +(+c.x).toFixed(1), z: +(+c.z).toFixed(1), yaw: +(+c.yaw).toFixed(1), h: c.h, tilt: c.tilt, lfov: c.lfov, op: c.op, src: c.src })))); }
+function saveCams() { if (camsLoaded) store.set(CAMS_KEY, JSON.stringify(cams.map(c => ({ id: c.id, name: c.name || '', type: c.type, x: +(+c.x).toFixed(1), z: +(+c.z).toFixed(1), yaw: +(+c.yaw).toFixed(1), h: c.h, tilt: c.tilt, lfov: c.lfov, op: c.op, src: c.src })))); }
 function loadCams() {
   let a = null; try { a = JSON.parse(store.get(CAMS_KEY)); } catch (e) {}
   if (!Array.isArray(a) || !a.length) return false;
@@ -1487,7 +1576,7 @@ function renderInspector(force) {
     const c = cams.find(c => c.id === sel.id); if (!c) { sel = null; return renderInspector(true); }
     const T = CAM_TYPES[c.type], sk = c.src.kind;
     const cal = (k, lab, min, max, step, fmt) => `<div class="ctl"><label for="cal_${k}">${lab}</label><output id="calo_${k}">${fmt(c[k])}</output><input type="range" id="cal_${k}" data-cal="${k}" min="${min}" max="${max}" step="${step}" value="${k === 'yaw' ? ((c.yaw + 540) % 360) - 180 : c[k]}"></div>`;
-    h = `<div><h3>${c.id}</h3><div class="sub">${T.name} · FOV ${T.fov}° · range ${T.range} m</div></div>
+    h = `<div><h3>${esc(c.name || c.id)}</h3><div class="sub">${c.name ? c.id + ' · ' : ''}${T.name} · FOV ${T.fov}° · range ${T.range} m</div></div>
       <dl class="kv"><dt>Position</dt><dd>${c.x.toFixed(0)}, ${c.z.toFixed(0)} m</dd><dt>Area covered</dt><dd>${((coverage.perCam[c.id] || 0) * 36).toLocaleString()} m²</dd><dt>Terminal coverage</dt><dd>${(coverage.pct * 100).toFixed(1)}%</dd></dl>
       <h2>Live feed</h2>
       <label class="field">Source<select id="cs_kind">${Object.entries(SRC_KINDS).map(([k, v]) => `<option value="${k}"${k === sk ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1504,7 +1593,7 @@ function renderInspector(force) {
       ${cal('tilt', 'Tilt down', 0, 90, 0.5, v => v + '°')}
       ${cal('lfov', 'Lens field of view', 15, 140, 0.5, v => v + '°')}
       ${cal('op', 'Feed opacity in 3D', 0, 1, 0.05, v => Math.round(v * 100) + '%')}
-      <div class="btnrow"><button class="btn primary" data-act="through">View through camera</button><button class="btn danger" data-act="rmcam">Remove camera</button></div>`;
+      <div class="btnrow"><button class="btn primary" data-act="through">View through camera</button><button class="btn" data-act="move">Move on map</button><button class="btn" data-act="editdev">Edit device</button><button class="btn danger" data-act="rmcam">Remove camera</button></div>`;
   } else if (sel.kind === 'ant') {
     const a = ants.find(a => a.id === sel.id); if (!a) { sel = null; return renderInspector(true); }
     h = `<div><h3>${esc(a.name)}</h3><div class="sub">${ANT_KINDS[a.kind]} · ${a.id}</div></div>
@@ -1515,7 +1604,7 @@ function renderInspector(force) {
       <label class="field">Data source<select id="an_mode"><option value="sim"${a.mode === 'sim' ? ' selected' : ''}>Simulated</option><option value="mimosa"${a.mode === 'mimosa' ? ' selected' : ''}>Mimosa radio (local proxy)</option><option value="url"${a.mode === 'url' ? ' selected' : ''}>Custom status URL (JSON)</option></select></label>
       <label class="field" id="an_refRow"><span id="an_refLab">Mimosa ID in server/config.json</span><input id="an_ref" value="${esc(a.ref)}" spellcheck="false"></label>
       <label class="field" id="an_everyRow">Poll every (seconds)<input type="number" id="an_every" min="3" max="600" value="${esc(a.every)}"></label>
-      <div class="btnrow"><button class="btn primary" data-act="antSave">Save</button><button class="btn danger" data-act="rmant">Remove antenna</button></div>`;
+      <div class="btnrow"><button class="btn primary" data-act="antSave">Save</button><button class="btn" data-act="move">Move on map</button><button class="btn" data-act="editdev">Edit device</button><button class="btn danger" data-act="rmant">Remove antenna</button></div>`;
   } else if (sel.kind === 'gate') {
     const m = metrics(Sim);
     h = `<div><h3>In-gate complex</h3><div class="sub">${P.gateLanes} of ${GATE_LANES} lanes open · OCR + RFID</div></div>
@@ -1577,9 +1666,11 @@ $('#inspBody').addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a || !sel) return;
   if (a.dataset.act === 'fault') faultCrane(Sim, cById(Sim, sel.id), 'Manual breakdown (scenario)', 60);
   if (a.dataset.act === 'repair') cById(Sim, sel.id).faultUntil = Sim.t;
-  if (a.dataset.act === 'rmcam') { if (through) exitThrough(); removeCam(sel.id); sel = null; }
-  if (a.dataset.act === 'rmant') { removeAnt(sel.id); sel = null; }
+  if (a.dataset.act === 'rmcam') { if (through) exitThrough(); removeDevice('cam', selCam()); return; }
+  if (a.dataset.act === 'rmant') { removeDevice('ant', selAnt()); return; }
   if (a.dataset.act === 'through') { const c = selCam(); if (c) enterThrough(c); return; }
+  if (a.dataset.act === 'move') { moveDevice(selCam() || selAnt()); return; }
+  if (a.dataset.act === 'editdev') { const c = selCam(), an = selAnt(); if (c) openDevDlg('cam', c); else if (an) openDevDlg('ant', an); return; }
   if (a.dataset.act === 'feedApply') {
     const c = selCam(); if (!c) return;
     c.src = { kind: $('#cs_kind').value, url: $('#cs_url').value.trim(), every: clamp(+$('#cs_every').value || 5, 1, 300) };
@@ -1648,13 +1739,18 @@ $('#throughOp').addEventListener('input', e => { if (through && through.c.live) 
 /* picking */
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let downAt = null;
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-let placing = null;   // 'cam' | 'ant' while placing
+let placing = null;   // 'cam' | 'ant' | 'device' while placing
+let placeFn = null;
 canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
   const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
   ray.setFromCamera(mouse, cam);
   if (through) return;
+  if (placeFn) {
+    const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && Math.abs(p.x) < HALF - 5 && p.z > -2 && p.z < 352) { const f = placeFn; stopPlacing(); f(p.x, p.z); }
+    return;
+  }
   if (placing === 'ant') {
     const p = new THREE.Vector3(); if (ray.ray.intersectPlane(groundPlane, p) && Math.abs(p.x) < HALF - 5 && p.z > -2 && p.z < 352) {
       const a = addAnt($('#antType').value, p.x, p.z); stopPlacing(); applyLayers(); setTimeout(() => select({ kind: 'ant', id: a.id }), 80);
@@ -1678,7 +1774,7 @@ canvas.addEventListener('pointerup', e => {
     if (ud && ud.kind) { select({ kind: ud.kind, id: ud.id }, false); return; }
   }
 });
-function stopPlacing() { placing = null; $('#placeBanner').hidden = true; canvas.style.cursor = ''; applyLayers(); }
+function stopPlacing() { placing = null; placeFn = null; $('#placeBanner').hidden = true; canvas.style.cursor = ''; applyLayers(); }
 $('#addAnt').addEventListener('click', () => { if (through) exitThrough(); placing = 'ant'; $('#placeTxt').textContent = 'Click the terminal to place an antenna'; $('#placeBanner').hidden = false; canvas.style.cursor = 'crosshair'; layers.ants = true; $('#L_ants').checked = true; applyLayers(); if (cam.position.y < 400) flyTo(...VIEWS.plan); });
 $('#addCam').addEventListener('click', () => { if (through) exitThrough(); placing = 'cam'; $('#placeTxt').textContent = 'Click the terminal to place a camera'; $('#placeBanner').hidden = false; canvas.style.cursor = 'crosshair'; layers.cctv = true; $('#L_cctv').checked = true; applyLayers(); if (cam.position.y < 400) flyTo(...VIEWS.plan); });
 $('#placeCancel').addEventListener('click', stopPlacing);
@@ -1686,7 +1782,8 @@ $('#placeCancel').addEventListener('click', stopPlacing);
 /* ================= Panels ================= */
 function showTab(id) {
   $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === id));
-  ['sched', 'alerts', 'whatif', 'insp'].forEach(k => $('#p_' + k).hidden = k !== id);
+  ['sched', 'alerts', 'whatif', 'devices', 'insp'].forEach(k => $('#p_' + k).hidden = k !== id);
+  if (id === 'devices') { renderDevices(); checkProxy(); }
   if (id === 'insp') renderInspector(true); if (id === 'sched') renderSchedule(); if (id === 'alerts') renderAlerts();
 }
 $$('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -1882,10 +1979,264 @@ $('#locDelete').addEventListener('click', () => {
   const rest = LOCS.filter(l => l.id !== editing.id); saveLocs(rest); dlg.close(); openLoc(rest[0].id);
 });
 
+/* ================= Device manager: add Dahua cameras and Mimosa antennas per location ================= */
+let proxyUp = null, proxyDevices = { dahua: {}, mimosa: {} };
+async function checkProxy() {
+  try {
+    const r = await fetch('api/devices', { headers: { Accept: 'application/json' } });
+    if (r.status === 401) { const j = await r.json().catch(() => null); if (j && j.error === 'Sign in first') { location.href = 'login'; return false; } }
+    if (!r.ok) throw new Error(); proxyDevices = await r.json(); proxyUp = true;
+  } catch (e) { proxyUp = false; }
+  $('#devProxy').textContent = proxyUp
+    ? `Local proxy connected · ${Object.keys(proxyDevices.dahua || {}).length} Dahua camera(s) and ${Object.keys(proxyDevices.mimosa || {}).length} Mimosa radio(s) configured. Logins are stored only in server/config.json on this computer.`
+    : 'Local proxy not running, so Dahua and Mimosa devices cannot be added here. Start it with "node server/proxy.js" and open http://localhost:8080. Cameras with a direct URL still work.';
+  return proxyUp;
+}
+const slug = s => (String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'device') + '-' + Math.random().toString(36).slice(2, 6);
+const SRC_SHORT = { none: 'No feed', upload: 'Uploaded image', snapshot: 'Snapshot URL', mjpeg: 'MJPEG', hls: 'HLS', video: 'Video', dahua: 'Dahua snapshot', dahuaLive: 'Dahua live' };
+function renderDevices() {
+  const live = cams.filter(c => c.src && c.src.kind !== 'none');
+  const dot = cls => `<span class="sev" style="background:var(--${cls})"></span>`;
+  $('#devCams').innerHTML = live.length ? live.map(c => {
+    const L = c.live, st = !L ? 'not connected' : L.status === 'error' ? 'error' : L.status === 'live' ? (L.kind === 'upload' ? 'image' : 'live') : 'connecting';
+    const cls = st === 'live' || st === 'image' ? 'ok' : st === 'error' ? 'crit' : 'warn';
+    return `<div class="al" data-dev="cam" data-id="${c.id}">${dot(cls)}<div><b>${esc(c.name || c.id)}</b><p>${SRC_SHORT[c.src.kind]}${c.src.url ? ' · ' + esc(c.src.url) : ''} · ${st}</p></div><time>${c.id}</time></div>`;
+  }).join('') : `<div class="empty">No cameras with a feed at ${esc(LOC.name)} yet. Use + Add camera. (${cams.length} planning cameras are on the map.)</div>`;
+  $('#devAnts').innerHTML = ants.length ? ants.map(a => {
+    const t = a.tm || {}, cls = !t.online ? 'crit' : t.signal != null && t.signal < -75 ? 'warn' : 'ok';
+    const src = a.mode === 'mimosa' ? 'Mimosa · ' + esc(a.ref) : a.mode === 'url' ? 'Status URL' : 'Simulated';
+    return `<div class="al" data-dev="ant" data-id="${a.id}">${dot(cls)}<div><b>${esc(a.name)}</b><p>${ANT_KINDS[a.kind]} · ${src} · ${t.online ? 'online' : 'offline'}${t.signal != null ? ' · ' + t.signal.toFixed(0) + ' dBm' : ''}</p></div><time>${a.id}</time></div>`;
+  }).join('') : `<div class="empty">No antennas at ${esc(LOC.name)} yet.</div>`;
+}
+$('#p_devices').addEventListener('click', e => {
+  const r = e.target.closest('[data-dev]'); if (!r) return;
+  select({ kind: r.dataset.dev, id: r.dataset.id }, true);
+});
+
+// ---- add / edit form
+const dlgDev = $('#devDlg'); let devEdit = null;   // { kind: 'cam'|'ant', obj }
+function syncDevRows() {
+  const cam = devEdit.kind === 'cam';
+  $('#d_camFields').hidden = !cam; $('#d_antFields').hidden = cam;
+  const cs = $('#d_csrc').value, as = $('#d_asrc').value;
+  $('#d_dahua').hidden = !cam || cs !== 'dahua'; $('#d_urlRow').hidden = !cam || cs === 'dahua' || cs === 'none';
+  $('#d_mimosa').hidden = cam || as !== 'mimosa'; $('#d_aurlRow').hidden = cam || as !== 'url';
+  const other = $('#d_loc').value !== LOC.id;
+  $('#devSave').textContent = devEdit.obj ? 'Save' : other ? 'Save to ' + (LOCS.find(l => l.id === $('#d_loc').value) || {}).name : 'Save and place on map';
+  const needsProxy = (cam && cs === 'dahua') || (!cam && as === 'mimosa');
+  $('#d_note').textContent = needsProxy
+    ? (proxyUp ? 'The login is sent to the local proxy and saved in server/config.json on this computer only. It is never stored in the browser or pushed to GitHub.' : 'The local proxy is not running, so this device cannot be saved yet. Start "node server/proxy.js" and open http://localhost:8080.')
+    : other ? 'It will be placed in the middle of that location. Open the location to move and calibrate it.' : '';
+}
+async function openDevDlg(kind, obj) {
+  devEdit = { kind, obj }; await checkProxy();
+  $('#devTitle').textContent = (obj ? 'Edit ' : 'Add ') + (kind === 'cam' ? 'camera' : 'antenna');
+  $('#d_loc').innerHTML = LOCS.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join(''); $('#d_loc').value = LOC.id; $('#d_loc').disabled = !!obj;
+  $('#d_err').textContent = ''; $('#d_pass').value = ''; $('#d_comm').value = '';
+  if (kind === 'cam') {
+    const c = obj, src = c ? c.src : { kind: 'dahua' }, isD = src.kind === 'dahua' || src.kind === 'dahuaLive';
+    const pd = isD ? (proxyDevices.dahua || {})[src.url] || {} : {};
+    $('#d_name').value = c ? c.name || c.id : ''; $('#d_lens').value = c ? c.type : 'BUL';
+    $('#d_csrc').value = isD ? 'dahua' : src.kind === 'upload' ? 'none' : src.kind;
+    $('#d_host').value = pd.host || ''; $('#d_http').value = pd.httpPort || ''; $('#d_user').value = pd.user || 'admin'; $('#d_chan').value = pd.channel || 1;
+    $('#d_every').value = src.every || 3; $('#d_live').checked = src.kind === 'dahuaLive' || !!pd.live;
+    $('#d_pass').placeholder = pd.hasPass ? 'unchanged' : ''; $('#d_url').value = isD ? '' : src.url || '';
+  } else {
+    const a = obj, pm = a && a.mode === 'mimosa' ? (proxyDevices.mimosa || {})[a.ref] || {} : {};
+    $('#d_name').value = a ? a.name : ''; $('#d_akind').value = a ? a.kind : 'link'; $('#d_asrc').value = a ? a.mode : 'mimosa';
+    $('#d_mhost').value = pm.host || ''; $('#d_ifx').value = pm.ifIndex || 1; $('#d_apoll').value = a ? a.every : 15;
+    $('#d_sig').value = pm.signalOid || ''; $('#d_snr').value = pm.snrOid || ''; $('#d_comm').placeholder = pm.hasPass ? 'unchanged' : 'public';
+    $('#d_aurl').value = a && a.mode === 'url' ? a.ref : '';
+  }
+  syncDevRows(); dlgDev.showModal(); $('#d_name').focus();
+}
+['#d_csrc', '#d_asrc', '#d_loc'].forEach(id => $(id).addEventListener('change', syncDevRows));
+$('#devCancel').addEventListener('click', () => dlgDev.close());
+$('#devAddCam').addEventListener('click', () => openDevDlg('cam', null));
+$('#devAddAnt').addEventListener('click', () => openDevDlg('ant', null));
+async function proxyPost(body) {
+  const r = await fetch('api/devices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && j.error === 'Sign in first') { location.href = 'login'; throw new Error('Signed out'); }
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  return j;
+}
+$('#devForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = $('#d_err'); err.textContent = '';
+  const name = $('#d_name').value.trim(); if (!name) { err.textContent = 'Give the device a name.'; return; }
+  const locId = $('#d_loc').value, here = locId === LOC.id, { kind, obj } = devEdit;
+  $('#devSave').disabled = true;
+  try {
+    let spec;
+    if (kind === 'cam') {
+      const cs = $('#d_csrc').value; let src;
+      if (cs === 'dahua') {
+        if (!proxyUp) throw new Error('Start the local proxy first (node server/proxy.js).');
+        const oldId = obj && (obj.src.kind === 'dahua' || obj.src.kind === 'dahuaLive') ? obj.src.url : null;
+        const id = oldId || slug(name), live = $('#d_live').checked;
+        const res = await proxyPost({ type: 'dahua', id, host: $('#d_host').value.trim(), httpPort: $('#d_http').value, user: $('#d_user').value.trim(), pass: $('#d_pass').value, channel: $('#d_chan').value, live });
+        if (live && res.go2rtc && res.go2rtc !== 'registered') alert('Saved. Live video: ' + res.go2rtc + '. The camera will use snapshots until go2rtc is running.');
+        src = { kind: live && res.go2rtc === 'registered' ? 'dahuaLive' : 'dahua', url: id, every: clamp(+$('#d_every').value || 3, 1, 300) };
+      } else if (cs === 'none') src = obj && obj.src.kind === 'upload' ? obj.src : { kind: 'none', url: '', every: 5 };
+      else { const url = $('#d_url').value.trim(); if (!url) throw new Error('Enter the stream or image URL.'); src = { kind: cs, url, every: clamp(+$('#d_every').value || 5, 1, 300) }; }
+      spec = { kind: 'cam', name, type: $('#d_lens').value, src };
+    } else {
+      const as = $('#d_asrc').value; let ref = '';
+      if (as === 'mimosa') {
+        if (!proxyUp) throw new Error('Start the local proxy first (node server/proxy.js).');
+        ref = obj && obj.mode === 'mimosa' && obj.ref ? obj.ref : slug(name);
+        await proxyPost({ type: 'mimosa', id: ref, host: $('#d_mhost').value.trim(), community: $('#d_comm').value, ifIndex: $('#d_ifx').value, signalOid: $('#d_sig').value.trim(), snrOid: $('#d_snr').value.trim() });
+      } else if (as === 'url') { ref = $('#d_aurl').value.trim(); if (!ref) throw new Error('Enter the status URL.'); }
+      spec = { kind: 'ant', name, akind: $('#d_akind').value, mode: as, ref, every: clamp(+$('#d_apoll').value || 15, 3, 600) };
+    }
+    dlgDev.close();
+    if (obj) applySpec(obj, spec);
+    else if (!here) {
+      const k = 'vai-twin.pending.' + locId; let q = []; try { q = JSON.parse(store.get(k)) || []; } catch (e2) {}
+      q.push(spec); store.set(k, JSON.stringify(q));
+      alert(`${name} was added to ${(LOCS.find(l => l.id === locId) || {}).name}. Switch to that location to move and calibrate it.`);
+    } else startPlace(`Click the map to place ${name}`, (x, z) => { const o = createFromSpec(spec, x, z); select({ kind: spec.kind, id: o.id }, false); });
+    renderDevices();
+  } catch (ex) { err.textContent = ex.message; if (!dlgDev.open) { dlgDev.showModal(); } }
+  finally { $('#devSave').disabled = false; }
+});
+function createFromSpec(spec, x, z) {
+  if (spec.kind === 'cam') {
+    const yaw = Math.atan2(175 - z, -x) * 180 / Math.PI;
+    const c = addCam(spec.type, x, z, spec.type === 'PAN' ? Math.round(yaw / 15) * 15 : yaw);
+    applySpec(c, spec); scheduleCoverage(); applyLayers(); return c;
+  }
+  const a = addAnt(spec.akind, x, z, spec.name); applySpec(a, spec); applyLayers(); return a;
+}
+function applySpec(o, spec) {
+  if (spec.kind === 'cam') {
+    o.name = spec.name; if (o.type !== spec.type) { o.type = spec.type; buildCamGfx(o); scheduleCoverage(); }
+    o.src = spec.src; saveCams(); startCamSource(o);
+  } else {
+    o.name = spec.name; o.kind = spec.akind; o.mode = spec.mode; o.ref = spec.ref; o.every = spec.every;
+    setAntApi(o); o.lastPoll = 0; o.tm = o.api ? { source: 'api', online: false, err: 'Connecting…', at: 0 } : simTelemetry(o, true); saveAnts();
+  }
+  if (sel && sel.id === o.id) renderInspector(true);
+}
+function startPlace(text, fn) {
+  if (through) exitThrough();
+  placing = 'device'; placeFn = fn; $('#placeTxt').textContent = text; $('#placeBanner').hidden = false; canvas.style.cursor = 'crosshair';
+  applyLayers(); if (cam.position.y < 400) flyTo(...VIEWS.plan);
+}
+function moveDevice(o) {
+  if (!o) return; const isCam = cams.includes(o);
+  startPlace(`Click the new position for ${o.name || o.id}`, (x, z) => {
+    o.x = x; o.z = z;
+    if (isCam) { buildCamGfx(o); updateProjection(o); scheduleCoverage(); saveCams(); } else { buildAntGfx(o); saveAnts(); }
+    applyLayers(); renderInspector(true);
+  });
+}
+async function removeDevice(kind, o) {
+  if (!o || !confirm(`Remove ${o.name || o.id}?`)) return;
+  const pid = kind === 'cam' ? ((o.src.kind === 'dahua' || o.src.kind === 'dahuaLive') ? ['dahua', o.src.url] : null) : (o.mode === 'mimosa' && o.ref ? ['mimosa', o.ref] : null);
+  if (kind === 'cam') removeCam(o.id); else removeAnt(o.id);
+  sel = null; renderInspector(true); renderDevices();
+  if (pid && proxyUp !== false) fetch(`api/devices/${pid[0]}/${encodeURIComponent(pid[1])}`, { method: 'DELETE' }).catch(() => {});
+}
+// devices added to this location from another location's form
+(() => {
+  const k = 'vai-twin.pending.' + LOC.id; let q = []; try { q = JSON.parse(store.get(k)) || []; } catch (e) {}
+  if (!q.length) return; store.set(k, '[]');
+  setTimeout(() => q.forEach((spec, i) => createFromSpec(spec, (i % 5 - 2) * 40, 175 + Math.floor(i / 5) * 30)), 50);
+})();
+
+/* ================= Real view capture: stitch every calibrated camera into a top-down image ================= */
+let capUrl = null;
+function waitFresh(c, ms) {
+  return new Promise(res => {
+    const L = c.live; if (!L || L.kind === 'upload' || L.el.tagName === 'VIDEO') return res();
+    const t0 = L.last; const end = Date.now() + ms;
+    const iv = setInterval(() => { if (!c.live || c.live.last > t0 || Date.now() > end) { clearInterval(iv); res(); } }, 150);
+    if (L.kind === 'snapshot' && L.url) L.el.src = bust(L.url);
+  });
+}
+function renderOrtho(W) {
+  const z0 = -60, z1 = 360, x0 = -HALF, x1 = HALF, H = Math.round(W * (z1 - z0) / (x1 - x0));
+  const oc = new THREE.OrthographicCamera(x0, x1, -z0, -z1, 1, 3000); oc.position.set(0, 1500, 0); oc.up.set(0, 0, -1); oc.lookAt(0, 0, 0);
+  // looking straight down with -z (the water) at the top of the image
+  oc.top = (z1 - z0) / 2; oc.bottom = -(z1 - z0) / 2; oc.left = x0; oc.right = x1; oc.position.set(0, 1500, (z0 + z1) / 2); oc.lookAt(0, 0, (z0 + z1) / 2); oc.updateProjectionMatrix();
+  const keep = new Set([land, water, projGroup, sun, sun.target, hemi]); if (site.mesh && !site.p.fromCapture) keep.add(site.mesh);
+  const vis = scene.children.map(o => [o, o.visible]); scene.children.forEach(o => { o.visible = keep.has(o); }); projGroup.visible = true;
+  const fog = scene.fog; scene.fog = null;
+  const light = [sun.intensity, hemi.intensity]; sun.intensity = 1.25; hemi.intensity = 0.7;   // even daylight for the capture
+  const size = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio();
+  renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.render(scene, oc);
+  const url = renderer.domElement.toDataURL('image/png');
+  renderer.setPixelRatio(pr); renderer.setSize(size.x, size.y, false); vis.forEach(([o, v]) => { o.visible = v; }); scene.fog = fog; [sun.intensity, hemi.intensity] = light; applyLayers();
+  return { url, W, H, z0, z1 };
+}
+$('#capRun').addEventListener('click', async () => {
+  const btn = $('#capRun'), out = $('#capOut');
+  const feeds = cams.filter(c => c.live && c.live.mesh);
+  if (!feeds.length) { out.innerHTML = '<p class="status warn">No camera images to capture yet. Connect at least one camera that shows "projected into 3D".</p>'; return; }
+  btn.disabled = true; btn.textContent = 'Capturing…';
+  await Promise.all(feeds.map(c => waitFresh(c, 6000)));
+  const shot = renderOrtho(3072);
+  const blob = await (await fetch(shot.url)).blob();
+  if (capUrl) URL.revokeObjectURL(capUrl); capUrl = URL.createObjectURL(blob);
+  const fname = `vai-twin-${LOC.id}-real-view-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.png`;
+  out.innerHTML = `<div class="feedbox" style="margin-top:6px"><img src="${capUrl}" alt="Stitched top-down view from ${feeds.length} cameras"></div>
+    <p class="note" style="margin-top:6px">${feeds.length} camera${feeds.length > 1 ? 's' : ''} stitched at ${new Date().toLocaleTimeString()}. Water is at the top.</p>
+    <div class="btnrow"><a class="btn" href="${capUrl}" download="${fname}">Download PNG</a><button class="btn" id="capSite">Use as site image</button></div>`;
+  $('#capSite').addEventListener('click', async () => {
+    await blobStore.set('site:' + LOC.id, blob); await setSiteBlob(blob);
+    Object.assign(site.p, { width: HALF * 2, x: 0, z: (shot.z0 + shot.z1) / 2, rot: 0, opacity: 1, fromCapture: true }); placeSite(); renderSiteUI(); saveSite();
+  });
+  btn.disabled = false; btn.textContent = 'Capture real view';
+});
+$('#cap3d').addEventListener('click', () => {
+  renderer.render(scene, cam);
+  const a = document.createElement('a'); a.href = renderer.domElement.toDataURL('image/png'); a.download = `vai-twin-${LOC.id}-3d-${Date.now()}.png`; a.click();
+});
+
+/* ================= Signed-in user (only when served by the local proxy) ================= */
+let me = null;
+async function authCall(path, method = 'GET', body) {
+  const r = await fetch('api/auth/' + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== 'password') { location.href = 'login'; throw new Error('Signed out'); }
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  return j;
+}
+(async () => {
+  try { const r = await fetch('api/auth/me'); const j = await r.json().catch(() => null); if (r.status === 401 && j && j.error === 'Sign in first') { location.href = 'login'; return; } if (!r.ok || !j || !j.name) return; me = j; } catch (e) { return; }
+  $('#userBar').hidden = false; $('#userName').textContent = `${me.name} · ${me.role}`;
+})();
+$('#logoutBtn').addEventListener('click', async () => { try { await authCall('logout', 'POST'); } catch (e) {} location.href = 'login'; });
+const usersDlg = $('#usersDlg');
+const uMsg = (t, bad) => { const m = $('#u_msg'); m.textContent = t; m.className = 'status ' + (bad ? 'err' : 'ok'); };
+async function renderUsers() {
+  $('#usersAdmin').hidden = !me || me.role !== 'admin'; if ($('#usersAdmin').hidden) return;
+  try {
+    const list = await authCall('users');
+    $('#usersList').innerHTML = list.map(u => `<div class="al" style="cursor:default"><span class="sev" style="background:var(--${u.role === 'admin' ? 'accent' : 'sea'})"></span><div><b>${esc(u.name)}</b><p>${u.role}${u.created ? ' · added ' + esc(u.created.slice(0, 10)) : ''}</p></div>${u.name === me.name ? '<time>you</time>' : `<button type="button" class="btn danger" data-rmuser="${esc(u.name)}">Remove</button>`}</div>`).join('');
+  } catch (e) { uMsg(e.message, true); }
+}
+$('#usersBtn').addEventListener('click', async () => { uMsg(''); usersDlg.showModal(); await renderUsers(); });
+$('#usersClose').addEventListener('click', () => usersDlg.close());
+$('#usersList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-rmuser]'); if (!b || !confirm(`Remove user ${b.dataset.rmuser}?`)) return;
+  try { await authCall('users/' + encodeURIComponent(b.dataset.rmuser), 'DELETE'); uMsg('User removed.'); renderUsers(); } catch (ex) { uMsg(ex.message, true); }
+});
+$('#u_add').addEventListener('click', async () => {
+  try { await authCall('users', 'POST', { user: $('#u_name').value.trim(), pass: $('#u_pass').value, role: $('#u_role').value }); uMsg(`Added ${$('#u_name').value.trim()}.`); $('#u_name').value = ''; $('#u_pass').value = ''; renderUsers(); }
+  catch (ex) { uMsg(ex.message, true); }
+});
+$('#u_pw').addEventListener('click', async () => {
+  try { await authCall('password', 'POST', { current: $('#u_cur').value, next: $('#u_new').value }); uMsg('Password changed.'); $('#u_cur').value = ''; $('#u_new').value = ''; }
+  catch (ex) { uMsg(ex.message, true); }
+});
+
 /* ================= Site image controls ================= */
 $('#siteFile').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return; e.target.value = '';
-  try { const b = await shrinkImage(f, 4096); await blobStore.set('site:' + LOC.id, b); await setSiteBlob(b); saveSite(); flyTo(...VIEWS.plan); }
+  try { const b = await shrinkImage(f, 4096); await blobStore.set('site:' + LOC.id, b); await setSiteBlob(b); site.p.fromCapture = false; saveSite(); flyTo(...VIEWS.plan); }
   catch (err) { alert('That image could not be used: ' + err.message); }
 });
 $('#siteClear').addEventListener('click', clearSite);
@@ -1915,7 +2266,7 @@ function frame(now) {
   renderer.render(scene, cam);
   uiAcc += dtR; slowAcc += dtR;
   if (uiAcc > 0.5) { uiAcc = 0; renderKPIs(); renderAlerts(); renderInspector(false); }
-  if (slowAcc > 2) { slowAcc = 0; renderSchedule(); }
+  if (slowAcc > 2) { slowAcc = 0; renderSchedule(); if (!$('#p_devices').hidden) renderDevices(); }
   requestAnimationFrame(frame);
 }
 setTimeout(() => {

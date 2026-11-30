@@ -8,8 +8,15 @@
  * - /api/go2rtc/...           passes through to go2rtc (live RTSP video as MJPEG/HLS) so the browser sees one origin
  * - /api/mimosa/<id>/status   Mimosa radio status over SNMP v2c, as JSON the app understands
  *
- * Logins live in server/config.json, which is git-ignored. Copy config.example.json to start.
- * The proxy listens on 127.0.0.1 only, so the logins are never exposed on the network.
+ * - /api/devices              list (without passwords), add/update (POST) and remove (DELETE) devices from the app
+ * - /login, /api/auth/...      sign-in page, first-run admin setup, sessions and user management
+ *
+ * Everything except the sign-in page needs a signed-in user. Users are kept in server/users.json (git-ignored)
+ * with scrypt-hashed passwords; sessions are random tokens in an HttpOnly, SameSite=Strict cookie.
+ *
+ * Logins live in server/config.json, which is git-ignored. The app's Devices tab writes it, or copy config.example.json.
+ * The proxy listens on 127.0.0.1 only and answers API calls only for pages it serves itself (no CORS, Host and Origin
+ * checked), so other websites cannot read camera images or change devices.
  */
 'use strict';
 const http = require('http');
@@ -25,14 +32,16 @@ function loadConfig() {
   catch (e) { if (e.code !== 'ENOENT') console.error('config.json:', e.message); return {}; }
 }
 let config = loadConfig();
-fs.watchFile(CONFIG_PATH, { interval: 2000 }, () => { config = loadConfig(); console.log('Reloaded config.json'); });
+let selfWrite = false;
+fs.watchFile(CONFIG_PATH, { interval: 2000 }, () => { if (selfWrite) { selfWrite = false; return; } config = loadConfig(); console.log('Reloaded config.json'); registerAllGo2rtc(); });
+function saveConfig() { selfWrite = true; fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 }); }
 
 const PORT = +(process.env.PORT || config.port || 8080);
 const HOST = process.env.HOST || config.host || '127.0.0.1';
 
 /* ---------------- helpers ---------------- */
 function send(res, code, body, type = 'application/json') {
-  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 const md5 = s => crypto.createHash('md5').update(s).digest('hex');
@@ -89,7 +98,7 @@ function go2rtc(req, res, rest) {
   const base = config.go2rtc || 'http://127.0.0.1:1984';
   const target = new URL(rest, base.endsWith('/') ? base : base + '/');
   const up = http.get(target, { headers: { Accept: req.headers.accept || '*/*' } }, r => {
-    const h = { ...r.headers, 'access-control-allow-origin': '*' }; res.writeHead(r.statusCode, h); r.pipe(res);
+    const h = { ...r.headers }; delete h['access-control-allow-origin']; res.writeHead(r.statusCode, h); r.pipe(res);
   });
   up.on('error', e => send(res, 502, { error: `go2rtc not reachable at ${base}: ${e.message}` }));
   req.on('close', () => up.destroy());
@@ -165,6 +174,138 @@ async function mimosa(res, id) {
   } catch (e) { send(res, 200, { online: false, error: e.message }); }
 }
 
+/* ---------------- device management (called by the app's Devices tab) ---------------- */
+const ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
+const HOST_RE = /^[a-z0-9.\-:\[\]]{1,253}$/i;
+function readBody(req, max = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let n = 0; const chunks = [];
+    req.on('data', c => { n += c.length; if (n > max) { reject(new Error('Body too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); } catch (e) { reject(new Error('Invalid JSON')); } });
+    req.on('error', reject);
+  });
+}
+const strip = o => Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'pass' && k !== 'community').concat([['hasPass', !!(o.pass || o.community)]]));
+function listDevices() {
+  const out = {}; for (const t of ['dahua', 'mimosa']) out[t] = Object.fromEntries(Object.entries(config[t] || {}).map(([id, c]) => [id, strip(c)]));
+  return out;
+}
+const clean = (v, max = 200) => v == null ? undefined : String(v).slice(0, max);
+const int = (v, lo, hi) => v == null || v === '' ? undefined : Math.min(hi, Math.max(lo, Math.round(+v) || lo));
+async function upsertDevice(req, res) {
+  let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  const type = b.type, id = String(b.id || '');
+  if (!['dahua', 'mimosa'].includes(type)) return send(res, 400, { error: 'type must be dahua or mimosa' });
+  if (!ID_RE.test(id)) return send(res, 400, { error: 'ID: letters, digits, - and _ only' });
+  if (!HOST_RE.test(String(b.host || ''))) return send(res, 400, { error: 'Enter the device IP address or host name' });
+  const old = (config[type] || {})[id] || {};
+  let d;
+  if (type === 'dahua') d = { host: b.host, httpPort: int(b.httpPort, 1, 65535), rtspPort: int(b.rtspPort, 1, 65535), user: clean(b.user, 64), pass: b.pass ? clean(b.pass, 128) : old.pass, channel: int(b.channel, 1, 64) || 1, live: !!b.live, subtype: int(b.subtype, 0, 2) ?? 1 };
+  else d = { host: b.host, snmpPort: int(b.snmpPort, 1, 65535), community: b.community ? clean(b.community, 64) : old.community || 'public', ifIndex: int(b.ifIndex, 1, 9999) || 1, signalOid: clean(b.signalOid, 120) || '', signalDivisor: +b.signalDivisor || 1, snrOid: clean(b.snrOid, 120) || '', snrDivisor: +b.snrDivisor || 1, peersOid: clean(b.peersOid, 120) || '' };
+  for (const k of ['signalOid', 'snrOid', 'peersOid']) if (d[k] && !/^\.?\d+(\.\d+)+$/.test(d[k])) return send(res, 400, { error: `${k} must be a numeric OID such as 1.3.6.1.4.1...` });
+  Object.keys(d).forEach(k => d[k] === undefined && delete d[k]);
+  config[type] = { ...(config[type] || {}), [id]: d };
+  try { saveConfig(); } catch (e) { return send(res, 500, { error: 'Could not write config.json: ' + e.message }); }
+  let go2rtcNote = null;
+  if (type === 'dahua' && d.live) go2rtcNote = await registerGo2rtc(id, d);
+  send(res, 200, { ok: true, id, go2rtc: go2rtcNote });
+}
+function deleteDevice(res, type, id) {
+  if (!config[type] || !config[type][id]) return send(res, 404, { error: 'No such device' });
+  delete config[type][id]; delete prev[id];
+  try { saveConfig(); } catch (e) { return send(res, 500, { error: e.message }); }
+  send(res, 200, { ok: true });
+}
+// Tell go2rtc about a Dahua camera's RTSP stream so the app can play it live (stream name = device ID)
+function registerGo2rtc(id, c) {
+  const base = config.go2rtc || 'http://127.0.0.1:1984';
+  const rtsp = `rtsp://${encodeURIComponent(c.user || '')}:${encodeURIComponent(c.pass || '')}@${c.host}:${c.rtspPort || 554}/cam/realmonitor?channel=${c.channel || 1}&subtype=${c.subtype ?? 1}`;
+  return new Promise(resolve => {
+    const u = new URL('api/streams', base.endsWith('/') ? base : base + '/'); u.searchParams.set('name', id); u.searchParams.set('src', rtsp);
+    const r = http.request(u, { method: 'PUT', timeout: 3000 }, x => { x.resume(); resolve(x.statusCode < 300 ? 'registered' : `go2rtc answered HTTP ${x.statusCode}`); });
+    r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', e => resolve(`go2rtc not reachable (${e.message}); start go2rtc for live video`)); r.end();
+  });
+}
+function registerAllGo2rtc() { for (const [id, c] of Object.entries(config.dahua || {})) if (c.live) registerGo2rtc(id, c).then(m => console.log(`go2rtc ${id}: ${m}`)); }
+
+/* ---------------- sign-in: users, sessions, first-run setup ---------------- */
+const USERS_PATH = path.join(__dirname, 'users.json');
+const SESSION_HOURS = 12;
+function loadUsers() { try { return JSON.parse(fs.readFileSync(USERS_PATH, 'utf8')).users || {}; } catch (e) { return {}; } }
+let users = loadUsers();
+function saveUsers() { fs.writeFileSync(USERS_PATH, JSON.stringify({ users }, null, 2) + '\n', { mode: 0o600 }); }
+const hashPw = (pw, salt = crypto.randomBytes(16).toString('hex')) => ({ salt, hash: crypto.scryptSync(pw, salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex') });
+function checkPw(u, pw) {
+  const h = Buffer.from(hashPw(pw, u.salt).hash, 'hex'), want = Buffer.from(u.hash, 'hex');
+  return h.length === want.length && crypto.timingSafeEqual(h, want);
+}
+const USER_RE = /^[a-z0-9._-]{3,32}$/i;
+const pwProblem = pw => typeof pw !== 'string' || pw.length < 8 ? 'Password must be at least 8 characters' : pw.length > 128 ? 'Password is too long' : null;
+const sessions = new Map();   // token -> { user, exp }
+function cookies(req) { const o = {}; (req.headers.cookie || '').split(';').forEach(c => { const i = c.indexOf('='); if (i > 0) o[c.slice(0, i).trim()] = decodeURIComponent(c.slice(i + 1).trim()); }); return o; }
+function currentUser(req) {
+  const t = cookies(req).vt_session; const s = t && sessions.get(t);
+  if (!s || s.exp < Date.now() || !users[s.user]) { if (t) sessions.delete(t); return null; }
+  s.exp = Date.now() + SESSION_HOURS * 3600e3; return { name: s.user, role: users[s.user].role, token: t };
+}
+const sessionCookie = (t, maxAge) => `vt_session=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
+const failures = new Map();   // ip -> { n, until }
+function throttled(ip) { const f = failures.get(ip); return f && f.until > Date.now(); }
+function failed(ip) { const f = failures.get(ip) || { n: 0, until: 0 }; f.n++; if (f.n >= 5) { f.until = Date.now() + 5 * 60e3; f.n = 0; } failures.set(ip, f); }
+function startSession(res, name) {
+  const t = crypto.randomBytes(32).toString('hex'); sessions.set(t, { user: name, exp: Date.now() + SESSION_HOURS * 3600e3 });
+  res.setHeader('Set-Cookie', sessionCookie(t, SESSION_HOURS * 3600));
+}
+async function auth(req, res, route, me) {
+  const ip = req.socket.remoteAddress;
+  if (route === 'state' && req.method === 'GET') return send(res, 200, { setup: !Object.keys(users).length, user: me ? { name: me.name, role: me.role } : null });
+  if (route === 'setup' && req.method === 'POST') {
+    if (Object.keys(users).length) return send(res, 409, { error: 'Already set up. Sign in instead.' });
+    let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+    if (!USER_RE.test(b.user || '')) return send(res, 400, { error: 'User name: 3 to 32 letters, digits, dot, dash or underscore' });
+    const pe = pwProblem(b.pass); if (pe) return send(res, 400, { error: pe });
+    users[b.user] = { ...hashPw(b.pass), role: 'admin', created: new Date().toISOString() }; saveUsers();
+    startSession(res, b.user); return send(res, 200, { ok: true });
+  }
+  if (route === 'login' && req.method === 'POST') {
+    if (throttled(ip)) return send(res, 429, { error: 'Too many attempts. Wait 5 minutes and try again.' });
+    let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+    const u = users[b.user];
+    if (!u || typeof b.pass !== 'string' || !checkPw(u, b.pass)) { failed(ip); return send(res, 401, { error: 'Wrong user name or password' }); }
+    failures.delete(ip); startSession(res, b.user); return send(res, 200, { ok: true });
+  }
+  if (!me) return send(res, 401, { error: 'Sign in first' });
+  if (route === 'logout' && req.method === 'POST') { sessions.delete(me.token); res.setHeader('Set-Cookie', sessionCookie('', 0)); return send(res, 200, { ok: true }); }
+  if (route === 'me' && req.method === 'GET') return send(res, 200, { name: me.name, role: me.role });
+  if (route === 'password' && req.method === 'POST') {
+    let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+    if (!checkPw(users[me.name], String(b.current || ''))) return send(res, 401, { error: 'Current password is wrong' });
+    const pe = pwProblem(b.next); if (pe) return send(res, 400, { error: pe });
+    Object.assign(users[me.name], hashPw(b.next)); saveUsers();
+    for (const [t, s] of sessions) if (s.user === me.name && t !== me.token) sessions.delete(t);
+    return send(res, 200, { ok: true });
+  }
+  if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
+  if (route === 'users' && req.method === 'GET') return send(res, 200, Object.entries(users).map(([name, u]) => ({ name, role: u.role, created: u.created })));
+  if (route === 'users' && req.method === 'POST') {
+    let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+    if (!USER_RE.test(b.user || '')) return send(res, 400, { error: 'User name: 3 to 32 letters, digits, dot, dash or underscore' });
+    if (users[b.user]) return send(res, 409, { error: 'That user already exists' });
+    const pe = pwProblem(b.pass); if (pe) return send(res, 400, { error: pe });
+    users[b.user] = { ...hashPw(b.pass), role: b.role === 'admin' ? 'admin' : 'operator', created: new Date().toISOString() }; saveUsers();
+    return send(res, 200, { ok: true });
+  }
+  let m;
+  if ((m = route.match(/^users\/([^/]+)$/)) && req.method === 'DELETE') {
+    const name = decodeURIComponent(m[1]);
+    if (!users[name]) return send(res, 404, { error: 'No such user' });
+    if (name === me.name) return send(res, 400, { error: 'You cannot remove yourself' });
+    delete users[name]; saveUsers(); for (const [t, s] of sessions) if (s.user === name) sessions.delete(t);
+    return send(res, 200, { ok: true });
+  }
+  send(res, 404, { error: 'Unknown auth endpoint' });
+}
+
 /* ---------------- static files ---------------- */
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 function serveStatic(req, res, pathname) {
@@ -177,12 +318,35 @@ function serveStatic(req, res, pathname) {
 
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
-  if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }); return res.end(); }
-  if (req.method !== 'GET') return send(res, 405, { error: 'GET only' });
+  // Only pages served from this proxy may use the API: blocks other websites and DNS-rebinding tricks
+  if (u.pathname.startsWith('/api/')) {
+    const host = req.headers.host || '';
+    const okHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host) || (HOST !== '127.0.0.1' && host.split(':')[0] === HOST);
+    let okOrigin = true; if (req.headers.origin) { try { okOrigin = new URL(req.headers.origin).host === host; } catch (e) { okOrigin = false; } }
+    if (!okHost || !okOrigin) return send(res, 403, { error: 'Forbidden' });
+  }
+  const me = currentUser(req);
+  if (u.pathname.startsWith('/api/auth/')) {
+    if (req.method === 'POST' && !/^application\/json/.test(req.headers['content-type'] || '') && !u.pathname.endsWith('/logout')) return send(res, 415, { error: 'JSON only' });
+    return auth(req, res, u.pathname.slice('/api/auth/'.length), me);
+  }
+  if (u.pathname === '/login' || u.pathname === '/login.html') return serveStatic(req, res, '/login.html');
+  if (!me) {
+    if (u.pathname.startsWith('/api/')) return send(res, 401, { error: 'Sign in first' });
+    res.writeHead(302, { Location: '/login', 'Cache-Control': 'no-store' }); return res.end();
+  }
   let m;
+  if (u.pathname === '/api/devices' && req.method === 'GET') return send(res, 200, listDevices());
+  if (u.pathname.startsWith('/api/devices') && req.method !== 'GET' && me.role !== 'admin') return send(res, 403, { error: 'Only admins can add or remove devices' });
+  if (u.pathname === '/api/devices' && req.method === 'POST') {
+    if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON only' });
+    return upsertDevice(req, res);
+  }
+  if ((m = u.pathname.match(/^\/api\/devices\/(dahua|mimosa)\/([^/]+)$/)) && req.method === 'DELETE') return deleteDevice(res, m[1], decodeURIComponent(m[2]));
+  if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
   if ((m = u.pathname.match(/^\/api\/dahua\/([^/]+)\/(snapshot|info)$/))) return dahua(res, decodeURIComponent(m[1]), m[2]);
   if ((m = u.pathname.match(/^\/api\/mimosa\/([^/]+)\/status$/))) return mimosa(res, decodeURIComponent(m[1]));
   if (u.pathname.startsWith('/api/go2rtc/')) return go2rtc(req, res, u.pathname.slice('/api/go2rtc/'.length) + u.search);
   if (u.pathname === '/api/health') return send(res, 200, { ok: true, dahua: Object.keys(config.dahua || {}), mimosa: Object.keys(config.mimosa || {}), go2rtc: config.go2rtc || 'http://127.0.0.1:1984' });
   serveStatic(req, res, u.pathname);
-}).listen(PORT, HOST, () => console.log(`VAI-TWIN running at http://${HOST === '127.0.0.1' ? 'localhost' : HOST}:${PORT}  (config: ${fs.existsSync(CONFIG_PATH) ? 'server/config.json' : 'none yet, copy server/config.example.json'})`));
+}).listen(PORT, HOST, () => { setTimeout(registerAllGo2rtc, 500); console.log(`VAI-TWIN running at http://${HOST === '127.0.0.1' ? 'localhost' : HOST}:${PORT}  (config: ${fs.existsSync(CONFIG_PATH) ? 'server/config.json' : 'none yet: add devices in the app or copy server/config.example.json'})`); });

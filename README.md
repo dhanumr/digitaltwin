@@ -15,6 +15,9 @@ An interactive 3D operations digital twin of a container terminal (Penang Port T
 - **Site image**: upload an aerial photo, drone shot or site plan for a location (left panel, *Site image*). It is laid under the 3D terminal; use opacity, width, move and rotate to line it up.
 - **Real camera images in 3D**: click a camera, pick a *Live feed* source, then calibrate heading, mounting height, tilt and lens FOV. *View through camera* shows the model from the camera with the real image on top so you can line them up. Once calibrated, the image is projected onto the 3D ground.
   Sources: uploaded image, snapshot URL (polled), MJPEG URL, HLS (.m3u8), video URL, **Dahua snapshot** and **Dahua live video** (through the local proxy and go2rtc).
+- **Devices tab**: add, edit, move and remove cameras and antennas for the selected location. A Dahua camera needs its IP, login and channel (optionally live video through go2rtc); a Mimosa radio needs its IP and SNMP community. Click the map to place the device, then calibrate it from the Inspect tab. Devices can also be added to another location; they appear in the middle of that site until moved.
+- **Capture real view**: refreshes every camera with a feed at the location and stitches their calibrated images into one top-down picture of the site. Download it as a PNG or use it as the location's site image. *Save 3D view as image* saves the current 3D view.
+- **Sign-in**: when run through the local server, VAI-TWIN asks for a login. The first visit creates the admin account; admins can add operator or admin users (header, *Users*) and only admins can add or remove devices.
 - **Antennas**: place Wi-Fi APs, point-to-point radio links or LTE/5G cells. Each shows online state, signal, SNR, throughput and uptime from a **Mimosa radio** (through the local proxy) or any JSON status URL, and is simulated until connected.
 
 Locations, cameras, antennas and calibration are saved in the browser (localStorage), and uploaded images in IndexedDB, so they stay on the computer and browser where you set them up.
@@ -29,12 +32,18 @@ node server/proxy.js
 
 Then open http://localhost:8080. Without device integration you can also just open `index.html` or serve the folder with any static server. An internet connection is needed to load three.js and the fonts from their CDNs.
 
+## Sign-in
+
+`node server/proxy.js` puts the whole app behind a login. On the first visit to http://localhost:8080 you create the admin account. Users are stored in `server/users.json` with scrypt-hashed passwords; sessions last 12 hours and use an HttpOnly, SameSite=Strict cookie. Five wrong passwords lock that computer out for 5 minutes. Both `users.json` and `config.json` are git-ignored. Restarting the server signs everyone out.
+
+The page published as a claude.ai artifact has no server behind it, so it cannot enforce a login. Use the local server whenever access needs to be controlled.
+
 ## Connecting Dahua cameras and Mimosa radios
 
-Browsers cannot log in to cameras or radios directly (digest auth, RTSP, SNMP, CORS), so `server/proxy.js` does it for them. It listens on `127.0.0.1` only.
+Browsers cannot log in to cameras or radios directly (digest auth, RTSP, SNMP, CORS), so `server/proxy.js` does it for them. It listens on `127.0.0.1` only, and its API only answers pages it serves itself to a signed-in user.
 
-1. Copy `server/config.example.json` to `server/config.json` and fill in your devices. `config.json` is git-ignored, so logins are never committed.
-2. Restart `node server/proxy.js` (later edits to `config.json` are picked up automatically). Check http://localhost:8080/api/health.
+1. Easiest: sign in as admin, open the **Devices** tab and use **+ Add camera** / **+ Add antenna**. The proxy saves the device and its login in `server/config.json`, which is git-ignored.
+2. Or copy `server/config.example.json` to `server/config.json` and edit it by hand; changes are picked up automatically.
 
 ### Dahua
 
@@ -47,6 +56,8 @@ Browsers cannot log in to cameras or radios directly (digest auth, RTSP, SNMP, C
   ```
 
   Keep `go2rtc.yaml` out of git too, since it holds the login. Then choose *Dahua live video (go2rtc)* in the app and enter the stream name (`gate1`). `subtype=1` is the lighter sub-stream, which suits the browser.
+
+  Simpler: tick *Live video through go2rtc* when adding the camera in the Devices tab. If go2rtc is running, the proxy registers the camera's RTSP stream with it automatically (and again each time the proxy starts).
 
 ### Mimosa
 
