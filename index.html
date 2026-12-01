@@ -1121,7 +1121,7 @@ if (LOC.offshore) {
   sg2.drawImage(fc, 0, 0, 256, 512); sg2.fillStyle = '#3a4048'; sg2.fillRect(96, 30, 22, 452); sg2.fillRect(128, 30, 22, 452);
   const ft2 = new THREE.CanvasTexture(sc2); ft2.encoding = THREE.sRGBEncoding;
   const fLong = new THREE.MeshStandardMaterial({ map: ft2, roughness: 0.7 }), fShort = new THREE.MeshStandardMaterial({ map: ft, roughness: 0.7 }), roof = M(0x6c9b4e);
-  const OX = -HALF + 50, OZ = 312;
+  const OX = -HALF + 50, OZ = 28;   // seaward west corner, by the basin and the curved seawall
   const office = new THREE.Mesh(box(46, 30, 34), [fShort, fShort, roof, roof, fLong, fLong]); office.position.set(OX, 15, OZ); office.castShadow = office.receiveShadow = true; scene.add(office);
   const plant = new THREE.Mesh(box(14, 3, 10), M(0xd9d9d4)); plant.position.set(OX + 12, 31.5, OZ + 6); scene.add(plant);
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.4, 6, 12), M(0xf0f0ec)); stem.position.set(OX - 6, 33, OZ - 4); scene.add(stem);
@@ -1184,31 +1184,33 @@ const lampGlow = new THREE.InstancedMesh(new THREE.CircleGeometry(24, 24), new T
 mastPos.forEach(([x, z], i) => { const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.15, z); o.updateMatrix(); lampGlow.setMatrixAt(i, o.matrix); }); scene.add(lampGlow);
 if (LOC.offshore) {
   const r = 120, rev = new THREE.Mesh(new THREE.CylinderGeometry(r + 7, r + 9, 5, 48, 1, false, Math.PI, Math.PI), M(0xc9b88f, { roughness: 1 }));
-  rev.position.set(-HALF, -3.2, 215); scene.add(rev);                                                    // rock revetment
+  rev.position.set(-HALF, -3.2, 110); scene.add(rev);                                                    // rock revetment
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 6, 48, 1, false, Math.PI, Math.PI), M(0xb7b9b3, { roughness: 0.95 }));
-  pad.position.set(-HALF, -3, 215); pad.receiveShadow = true; scene.add(pad);                            // rounded paved end of the terminal
+  pad.position.set(-HALF, -3, 110); pad.receiveShadow = true; scene.add(pad);                            // rounded paved end of the terminal
   // staff car park with blue-roof shelters on the rounded end
   const blue = M(0x3d8fd0, { roughness: 0.5 }), post = M(0xc8ccce);
   for (let k = 0; k < 5; k++) {
-    const roof = new THREE.Mesh(box(46, 0.6, 7), blue); roof.position.set(-590, 3.4, 140 + k * 16); roof.castShadow = true; scene.add(roof);
-    for (const dx of [-21, 0, 21]) { const p = new THREE.Mesh(box(0.4, 3.2, 0.4), post); p.position.set(-590 + dx, 1.6, 140 + k * 16 - 3); scene.add(p); }
+    const roof = new THREE.Mesh(box(46, 0.6, 7), blue); roof.position.set(-590, 3.4, 40 + k * 16); roof.castShadow = true; scene.add(roof);
+    for (const dx of [-21, 0, 21]) { const p = new THREE.Mesh(box(0.4, 3.2, 0.4), post); p.position.set(-590 + dx, 1.6, 40 + k * 16 - 3); scene.add(p); }
   }
   const cars = new THREE.InstancedMesh(box(4.4, 1.5, 2), M(0xffffff, { roughness: 0.4, metalness: 0.4 }), 60), co = new THREE.Object3D();
-  for (let i = 0; i < 60; i++) { co.position.set(-610 + (i % 12) * 3.6, 0.8, 136 + Math.floor(i / 12) * 16); co.rotation.y = Math.PI / 2; co.updateMatrix(); cars.setMatrixAt(i, co.matrix); cars.setColorAt(i, new THREE.Color([0xf2f2f2, 0x222222, 0x9aa2a8, 0xb03030, 0x2f5d8c][i % 5])); }
+  for (let i = 0; i < 60; i++) { co.position.set(-610 + (i % 12) * 3.6, 0.8, 36 + Math.floor(i / 12) * 16); co.rotation.y = Math.PI / 2; co.updateMatrix(); cars.setMatrixAt(i, co.matrix); cars.setColorAt(i, new THREE.Color([0xf2f2f2, 0x222222, 0x9aa2a8, 0xb03030, 0x2f5d8c][i % 5])); }
   scene.add(cars);
   const trees2 = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), M(0x3f7a35, { roughness: 1 }), 14);
-  for (let i = 0; i < 14; i++) { co.position.set(-640 + (i % 7) * 12, 4, 230 + Math.floor(i / 7) * 14); co.rotation.y = 0; co.scale.set(5, 5, 5); co.updateMatrix(); trees2.setMatrixAt(i, co.matrix); co.scale.set(1, 1, 1); }
+  for (let i = 0; i < 14; i++) { co.position.set(-640 + (i % 7) * 12, 4, 150 + Math.floor(i / 7) * 14); co.rotation.y = 0; co.scale.set(5, 5, 5); co.updateMatrix(); trees2.setMatrixAt(i, co.matrix); co.scale.set(1, 1, 1); }
   scene.add(trees2);
   // floating mosque on its jetty off the seawall
   const mw = M(0xf4f4f0, { roughness: 0.6 });
-  const walk = new THREE.Mesh(box(120, 1.2, 7), M(0xd8d4c8)); walk.position.set(-712, 0.4, 175); scene.add(walk);
-  for (let i = 0; i < 8; i++) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 4, 6), M(0x8a8a86)); pl.position.set(-660 - i * 15, -1.6, 175); scene.add(pl); }
-  const deckM = new THREE.Mesh(box(46, 2, 40), M(0xd8d4c8)); deckM.position.set(-795, 0, 175); scene.add(deckM);
-  const hall = new THREE.Mesh(box(26, 10, 26), mw); hall.position.set(-795, 6, 175); hall.castShadow = true; scene.add(hall);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mw); dome.position.set(-795, 11, 175); dome.castShadow = true; scene.add(dome);
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.8, 4, 8), M(0xd9b44a)); tip.position.set(-795, 22, 175); scene.add(tip);
-  const minaret = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 34, 12), mw); minaret.position.set(-812, 17, 158); minaret.castShadow = true; scene.add(minaret);
-  const mcap = new THREE.Mesh(new THREE.ConeGeometry(2.2, 6, 12), mw); mcap.position.set(-812, 37, 158); scene.add(mcap);
+  const MX = -610, MZ = -80;   // mosque sits in the water just off the corner, toward the basin
+  const wx0 = -HALF - 8, wz0 = -6, wx1 = MX + 14, wz1 = MZ + 16, wl = Math.hypot(wx1 - wx0, wz1 - wz0);
+  const walk = new THREE.Mesh(box(wl, 1.2, 7), M(0xd8d4c8)); walk.position.set((wx0 + wx1) / 2, 0.4, (wz0 + wz1) / 2); walk.rotation.y = -Math.atan2(wz1 - wz0, wx1 - wx0); scene.add(walk);
+  for (let i = 1; i < 7; i++) { const t = i / 7, pl = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 4, 6), M(0x8a8a86)); pl.position.set(wx0 + (wx1 - wx0) * t, -1.6, wz0 + (wz1 - wz0) * t); scene.add(pl); }
+  const deckM = new THREE.Mesh(box(46, 2, 40), M(0xd8d4c8)); deckM.position.set(MX, 0, MZ); scene.add(deckM);
+  const hall = new THREE.Mesh(box(26, 10, 26), mw); hall.position.set(MX, 6, MZ); hall.castShadow = true; scene.add(hall);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mw); dome.position.set(MX, 11, MZ); dome.castShadow = true; scene.add(dome);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.8, 4, 8), M(0xd9b44a)); tip.position.set(MX, 22, MZ); scene.add(tip);
+  const minaret = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 34, 12), mw); minaret.position.set(MX - 17, 17, MZ - 17); minaret.castShadow = true; scene.add(minaret);
+  const mcap = new THREE.Mesh(new THREE.ConeGeometry(2.2, 6, 12), mw); mcap.position.set(MX - 17, 37, MZ - 17); scene.add(mcap);
 }
 const BUILTIN_STATIC = scene.children.filter(o => ![hemi, sun, sun.target, water].includes(o));   // land slab, hinterland, road, fence, fenders, buildings, gate, light masts
 if (LOC.offshore) {
