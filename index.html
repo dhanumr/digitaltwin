@@ -1157,6 +1157,17 @@ if (LOC.offshore) {
     o.position.y = 3.1; o.updateMatrix(); cont.setMatrixAt(i, o.matrix); cont.setColorAt(i, new THREE.Color(BOX_COLORS_RAIL[i % BOX_COLORS_RAIL.length]));
   }
   wag.castShadow = cont.castShadow = true; scene.add(wag, cont);
+  // elevated highway (flyover) running past the gate, as in the photos
+  const conc = M(0xbfc2bd, { roughness: 0.9 }), asph = M(0x4a4f52, { roughness: 0.9 });
+  const FZ = 414, fx0 = -1250, fx1 = 520, deckY = 10;
+  const deck = new THREE.Mesh(box(fx1 - fx0, 1.4, 24), [conc, conc, asph, conc, conc, conc]); deck.position.set((fx0 + fx1) / 2, deckY, FZ); deck.castShadow = deck.receiveShadow = true; scene.add(deck);
+  for (const dz of [-12.2, 12.2]) { const par = new THREE.Mesh(box(fx1 - fx0, 1.2, 0.5), conc); par.position.set((fx0 + fx1) / 2, deckY + 1.3, FZ + dz); scene.add(par); }
+  for (let x = fx0 + 20; x < fx1; x += 42) { const col = new THREE.Mesh(box(3, deckY, 9), conc); col.position.set(x, deckY / 2 - 0.7, FZ); col.castShadow = true; scene.add(col); }
+  const rampLen = 220, ramp = new THREE.Mesh(box(rampLen, 1.4, 24), [conc, conc, asph, conc, conc, conc]);
+  ramp.position.set(fx1 + rampLen / 2 * Math.cos(Math.atan(deckY / rampLen)), deckY / 2, FZ); ramp.rotation.z = -Math.atan(deckY / rampLen); ramp.castShadow = true; scene.add(ramp);
+  const fdash = new THREE.InstancedMesh(new THREE.PlaneGeometry(6, 0.4), new THREE.MeshBasicMaterial({ color: 0xe8e2c8 }), 150);
+  for (let i = 0; i < 150; i++) { const o2 = new THREE.Object3D(); o2.rotation.x = -Math.PI / 2; o2.position.set(fx0 + 10 + i * 11.7, deckY + 0.72, FZ); o2.updateMatrix(); fdash.setMatrixAt(i, o2.matrix); }
+  scene.add(fdash);
   // the highway outside the fence gets lane markings
   const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(6, 0.4), new THREE.MeshBasicMaterial({ color: 0xe8e2c8 }), 260);
   for (let i = 0; i < 260; i++) { const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2; o.position.set(-1300 + i * 10, -0.35, 372); o.updateMatrix(); dash.setMatrixAt(i, o.matrix); }
@@ -1210,7 +1221,7 @@ if (LOC.offshore) {
   for (let i = 0; i < 120; i++) { ho.position.set(-HALF - 200 + i * ((HALF * 2 + 400) / 120), 1.6, 357.5); ho.scale.set(2.6, 2, 1.8); ho.updateMatrix(); hedge.setMatrixAt(i, ho.matrix); }
   scene.add(hedge);
   const nT = 700, trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), M(0x3f7a35, { roughness: 1 }), nT), o = new THREE.Object3D();
-  for (let i = 0; i < nT; i++) { const s = 5 + Math.random() * 6; o.position.set(-1500 + Math.random() * 3000, s * 0.8, 392 + Math.random() * 260); o.scale.set(s, s * 0.9, s); o.updateMatrix(); trees.setMatrixAt(i, o.matrix); trees.setColorAt(i, new THREE.Color().setHSL(0.27 + Math.random() * 0.06, 0.45, 0.25 + Math.random() * 0.12)); }
+  for (let i = 0; i < nT; i++) { const s = 5 + Math.random() * 6; o.position.set(-1500 + Math.random() * 3000, s * 0.8, 436 + Math.random() * 220); o.scale.set(s, s * 0.9, s); o.updateMatrix(); trees.setMatrixAt(i, o.matrix); trees.setColorAt(i, new THREE.Color().setHSL(0.27 + Math.random() * 0.06, 0.45, 0.25 + Math.random() * 0.12)); }
   trees.castShadow = true; scene.add(trees);
   const nB = 220, city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), M(0xffffff, { roughness: 0.7 }), nB);
   for (let i = 0; i < nB; i++) { const h = 15 + Math.pow(Math.random(), 2.5) * 140, w = 18 + Math.random() * 30; o.position.set(-1900 + Math.random() * 1700, h / 2, -WD - 1650 - Math.random() * 380); o.scale.set(w, h, w * (0.6 + Math.random() * 0.8)); o.updateMatrix(); city.setMatrixAt(i, o.matrix); city.setColorAt(i, new THREE.Color().setHSL(0.55, 0.05, 0.72 + Math.random() * 0.2)); }
