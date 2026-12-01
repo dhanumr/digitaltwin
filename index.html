@@ -620,7 +620,7 @@ const nearG = x => CORRIDORS.reduce((a, g) => Math.abs(g - x) < Math.abs(a - x) 
 const GATE_LANES = LOC.gateLanes;
 const CAUSEWAYS = WD ? [-HALF * 0.62, 0, HALF * 0.62].map(Math.round) : [];
 const nearCauseway = x => CAUSEWAYS.reduce((a, c) => Math.abs(c - x) < Math.abs(a - x) ? c : a, CAUSEWAYS[0]);
-const GATE_LANE_X = i => (LOC.offshore ? -HALF + 72 : 110) + i * 13;   // Penang: main gate at the west end, by the office
+const GATE_LANE_X = i => (LOC.offshore ? -HALF + 118 : 110) + i * 13;   // Penang: main gate at the west end, just east of the office
 const GX = GATE_LANE_X((LOC.gateLanes - 1) / 2);
 const POOL_SPOT = i => ({ x: (LOC.offshore ? 292 : -462) + (i % 15) * 9, z: 288 + Math.floor(i / 15) * 9 });   // Penang: truck park on the east side, CFS by the office
 const VESSEL_NAMES = ['Meridian Star', 'Selat Pioneer', 'Andaman Crest', 'Kestrel Bay', 'Orient Halcyon', 'Coral Vantage', 'Lumen Trader', 'Pacific Ardent', 'Northern Lyra', 'Sunda Express', 'Teak Horizon', 'Monsoon Spirit', 'Azure Harbinger', 'Celadon Wave', 'Iron Heron', 'Bayan Voyager', 'Jade Corsair', 'Straits Endeavour', 'Silver Kingfisher', 'Gulf Sentinel'];
@@ -1076,26 +1076,61 @@ if (!LOC.offshore) {
   const canopy = building(140, 1.5, 22, GX, 330, 0xe6e9ea); canopy.position.y = 8;
   for (let i = 0; i < 11; i++) { const p = building(0.8, 8, 0.8, GATE_LANE_X(0) - 6 + i * 13, 320); const q = p.clone(); q.position.z = 340; scene.add(q); }
 } else {
-  // gate complex like the photo: white arched roofs over the lanes, with a two-storey gate office
-  const wide = GATE_LANE_X(LOC.gateLanes - 1) - GATE_LANE_X(0) + 16, white = new THREE.MeshStandardMaterial({ color: 0xf6f7f7, roughness: 0.4, side: THREE.DoubleSide });
-  for (const [dz, r] of [[-7, 9], [7, 9]]) { const v = new THREE.Mesh(new THREE.CylinderGeometry(r, r, wide, 28, 1, true, 0, Math.PI), white); v.rotation.z = Math.PI / 2; v.position.set(GX, 9, 330 + dz); v.castShadow = true; scene.add(v); }
+  // gate complex like the photos: ridged (gabled) white roofs over the lanes, PENANGPORT sign with the P logo
+  const white = new THREE.MeshStandardMaterial({ color: 0xf4f5f5, roughness: 0.45, side: THREE.DoubleSide });
+  const x0 = GATE_LANE_X(0) - 8, x1 = GATE_LANE_X(LOC.gateLanes - 1) + 8, split = GATE_LANE_X(Math.round(LOC.gateLanes * 0.7)) - 6.5;
+  const gable = (xa, xb, zc, depth, h, rise) => {
+    const len = xb - xa, half = depth / 2, slope = Math.hypot(half, rise), ang = Math.atan2(rise, half);
+    for (const sgn of [-1, 1]) { const pnl = new THREE.Mesh(box(len, 0.35, slope), white); pnl.position.set((xa + xb) / 2, h + rise / 2, zc + sgn * half / 2); pnl.rotation.x = sgn * ang; pnl.castShadow = true; scene.add(pnl); }
+    const fascia = new THREE.Mesh(box(len, 1.2, 0.3), white); fascia.position.set((xa + xb) / 2, h - 0.3, zc + half); scene.add(fascia);
+  };
+  gable(x0, split, 330, 30, 9, 3.2);                   // main roof
+  gable(split + 2, x1 + 6, 328, 26, 8, 2.8);           // second, lower roof
   for (let i = 0; i <= LOC.gateLanes; i++) for (const z of [318, 342]) building(0.9, 9, 0.9, GATE_LANE_X(0) - 6.5 + i * 13, z, 0xdfe3e4);
-  const go = building(30, 10, 18, GATE_LANE_X(LOC.gateLanes - 1) + 26, 330, 0xe9ecea);
-  const goRoof = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 30, 20, 1, true, 0, Math.PI), white); goRoof.rotation.z = Math.PI / 2; goRoof.position.set(go.position.x, 10, 330); scene.add(goRoof);
+  // sign board on the front, facing the highway
+  const sc = document.createElement('canvas'); sc.width = 1024; sc.height = 128; const sg = sc.getContext('2d');
+  sg.fillStyle = '#ffffff'; sg.fillRect(0, 0, 1024, 128);
+  sg.fillStyle = '#f0a020'; sg.fillRect(40, 14, 22, 100); sg.beginPath(); sg.arc(78, 50, 36, -Math.PI / 2, Math.PI / 2); sg.lineTo(62, 86); sg.lineTo(62, 14); sg.fill();
+  sg.fillStyle = '#ffffff'; sg.beginPath(); sg.arc(78, 50, 16, 0, Math.PI * 2); sg.fill(); sg.fillStyle = '#2a55a8'; sg.fillRect(62, 34, 14, 32);
+  sg.fillStyle = '#1f4f9e'; sg.font = 'bold 84px "Barlow Condensed", Arial Narrow, sans-serif'; sg.textBaseline = 'middle'; sg.fillText('PENANGPORT', 140, 68);
+  const st = new THREE.CanvasTexture(sc); st.encoding = THREE.sRGBEncoding;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(44, 5.5), new THREE.MeshBasicMaterial({ map: st })); sign.position.set((x0 + split) / 2, 13.5, 345.6); scene.add(sign);
+  // yellow-hatched box junction in front of the gate
+  const bc = document.createElement('canvas'); bc.width = bc.height = 512; const bg = bc.getContext('2d');
+  bg.fillStyle = '#3b3f42'; bg.fillRect(0, 0, 512, 512); bg.strokeStyle = '#f2c81e'; bg.lineWidth = 9; bg.strokeRect(6, 6, 500, 500);
+  for (let k = -512; k < 1024; k += 72) { bg.beginPath(); bg.moveTo(k, 0); bg.lineTo(k + 512, 512); bg.stroke(); bg.beginPath(); bg.moveTo(k + 512, 0); bg.lineTo(k, 512); bg.stroke(); }
+  const bt = new THREE.CanvasTexture(bc); bt.encoding = THREE.sRGBEncoding;
+  const box_ = new THREE.Mesh(new THREE.PlaneGeometry(40, 9), new THREE.MeshBasicMaterial({ map: bt })); box_.rotation.x = -Math.PI / 2; box_.position.set(x0 - 14, -0.25, 366); scene.add(box_);
+  // PE No.1 booth in the yard behind the gate
+  const pe = building(12, 3.4, 7, GX + 40, 268, 0xf4f4ef); const peBand = new THREE.Mesh(box(12.2, 0.9, 7.2), M(0xf2c81e)); peBand.position.set(GX + 40, 3.1, 268); scene.add(peBand);
+  const peRoof = new THREE.Mesh(box(13, 0.4, 8), M(0x3d8fd0)); peRoof.position.set(GX + 40, 3.8, 268); scene.add(peRoof);
 }
 const booths = new THREE.InstancedMesh(box(2.2, 3, 3), M(0x3d6a7d), GATE_LANES);
 for (let i = 0; i < GATE_LANES; i++) { const o = new THREE.Object3D(); o.position.set(GATE_LANE_X(i) + 5.5, 1.5, 330); o.updateMatrix(); booths.setMatrixAt(i, o.matrix); } scene.add(booths);
 
 // Penang landside details seen in the aerial photos: port office building, white-roof CFS warehouses, rail line with a container train
 if (LOC.offshore) {
-  // office: banded glass facade, roof garden
-  const fc = document.createElement('canvas'); fc.width = 256; fc.height = 256; const fg = fc.getContext('2d');
-  fg.fillStyle = '#e4e7e4'; fg.fillRect(0, 0, 256, 256);
-  for (let r = 0; r < 7; r++) { fg.fillStyle = '#3e6f86'; fg.fillRect(0, 18 + r * 34, 256, 18); fg.fillStyle = 'rgba(255,255,255,.25)'; for (let c = 0; c < 16; c++) fg.fillRect(c * 16 + 1, 18 + r * 34, 1, 18); }
-  const ft = new THREE.CanvasTexture(fc); ft.encoding = THREE.sRGBEncoding; ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(3, 1);
-  const facade = new THREE.MeshStandardMaterial({ map: ft, roughness: 0.5, metalness: 0.2 }), roof = M(0x5f8f4e);
-  const office = new THREE.Mesh(box(80, 26, 30), [facade, facade, roof, facade, facade, facade]); office.position.set(-250, 13, 320); office.castShadow = office.receiveShadow = true; scene.add(office);
-  const wing = new THREE.Mesh(box(30, 16, 22), [facade, facade, roof, facade, facade, facade]); wing.position.set(-195, 8, 324); wing.castShadow = true; scene.add(wing);
+  // Penang Port office: 8 storeys, cream with window rows and a dark vertical stair strip, green roof garden,
+  // rooftop control tower, red ground-floor awning and the PENANGPORT sign; by the seawall, west of the gate
+  const fc = document.createElement('canvas'); fc.width = 512; fc.height = 512; const fg = fc.getContext('2d');
+  fg.fillStyle = '#efe9d8'; fg.fillRect(0, 0, 512, 512);
+  for (let r = 0; r < 8; r++) { const y = 40 + r * 56; fg.fillStyle = '#4c5560'; for (let c = 0; c < 12; c++) fg.fillRect(20 + c * 40, y, 30, 22); fg.fillStyle = '#d7cfb8'; fg.fillRect(0, y + 30, 512, 4); }
+  fg.fillStyle = '#9a2c25'; fg.fillRect(0, 486, 512, 26);
+  const ft = new THREE.CanvasTexture(fc); ft.encoding = THREE.sRGBEncoding;
+  const sc2 = document.createElement('canvas'); sc2.width = 256; sc2.height = 512; const sg2 = sc2.getContext('2d');
+  sg2.drawImage(fc, 0, 0, 256, 512); sg2.fillStyle = '#3a4048'; sg2.fillRect(96, 30, 22, 452); sg2.fillRect(128, 30, 22, 452);
+  const ft2 = new THREE.CanvasTexture(sc2); ft2.encoding = THREE.sRGBEncoding;
+  const fLong = new THREE.MeshStandardMaterial({ map: ft2, roughness: 0.7 }), fShort = new THREE.MeshStandardMaterial({ map: ft, roughness: 0.7 }), roof = M(0x6c9b4e);
+  const OX = -HALF + 50, OZ = 312;
+  const office = new THREE.Mesh(box(46, 30, 34), [fShort, fShort, roof, roof, fLong, fLong]); office.position.set(OX, 15, OZ); office.castShadow = office.receiveShadow = true; scene.add(office);
+  const plant = new THREE.Mesh(box(14, 3, 10), M(0xd9d9d4)); plant.position.set(OX + 12, 31.5, OZ + 6); scene.add(plant);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.4, 6, 12), M(0xf0f0ec)); stem.position.set(OX - 6, 33, OZ - 4); scene.add(stem);
+  const cab = new THREE.Mesh(new THREE.CylinderGeometry(6, 4.6, 4, 8), new THREE.MeshStandardMaterial({ color: 0x3f7f9c, roughness: 0.2, metalness: 0.5 })); cab.position.set(OX - 6, 38, OZ - 4); scene.add(cab);
+  const cabTop = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.4, 1, 8), M(0xf4f4f0)); cabTop.position.set(OX - 6, 40.5, OZ - 4); scene.add(cabTop);
+  const awning = new THREE.Mesh(box(48, 0.5, 4), M(0xa8322b)); awning.position.set(OX, 3.6, OZ + 18.5); awning.rotation.x = 0.25; scene.add(awning);
+  const osc = document.createElement('canvas'); osc.width = 512; osc.height = 96; const og = osc.getContext('2d'); og.fillStyle = '#1f4f9e'; og.font = 'bold 70px "Barlow Condensed", Arial Narrow, sans-serif'; og.textBaseline = 'middle'; og.fillText('PENANGPORT', 70, 52); og.fillStyle = '#f0a020'; og.fillRect(8, 10, 14, 76); og.beginPath(); og.arc(30, 36, 24, -Math.PI / 2, Math.PI / 2); og.fill();
+  const ost = new THREE.CanvasTexture(osc); ost.encoding = THREE.sRGBEncoding;
+  const oSign = new THREE.Mesh(new THREE.PlaneGeometry(26, 4.9), new THREE.MeshBasicMaterial({ map: ost, transparent: true })); oSign.position.set(OX, 32.6, OZ + 17.2); scene.add(oSign);
   // CFS warehouses with white barrel-vault roofs
   const wall = M(0xd9dcd8), roofW = new THREE.MeshStandardMaterial({ color: 0xf4f6f6, roughness: 0.45, metalness: 0.1, side: THREE.DoubleSide });
   for (const [x, len] of [[150, 110], [470, 110]]) {
@@ -1116,7 +1151,7 @@ if (LOC.offshore) {
   for (const z of RZ) for (let i = 0; i < nSl / 2; i++) { const o = new THREE.Object3D(); o.position.set(rx0 + i * 1.6, 0.45, z); o.updateMatrix(); sl.setMatrixAt(k++, o.matrix); }
   scene.add(sl);
   const nW = 26, wag = new THREE.InstancedMesh(box(13.6, 1.2, 2.7), M(0x3b2f2a), nW), cont = new THREE.InstancedMesh(box(12.1, 2.6, 2.44), M(0xffffff, { roughness: 0.6 }), nW);
-  const loco = new THREE.Mesh(box(18, 4.2, 3), M(0xd0a020)); loco.position.set(rx0 + 30, 2.7, RZ[1]); loco.castShadow = true; scene.add(loco);
+  const loco = new THREE.Mesh(box(18, 4.2, 3), M(0x2a4f9a)); loco.position.set(rx0 + 30, 2.7, RZ[1]); loco.castShadow = true; scene.add(loco);
   for (let i = 0; i < nW; i++) {
     const o = new THREE.Object3D(); o.position.set(rx0 + 50 + i * 14.4, 1.2, RZ[1]); o.updateMatrix(); wag.setMatrixAt(i, o.matrix);
     o.position.y = 3.1; o.updateMatrix(); cont.setMatrixAt(i, o.matrix); cont.setColorAt(i, new THREE.Color(BOX_COLORS_RAIL[i % BOX_COLORS_RAIL.length]));
