@@ -1052,6 +1052,12 @@ if (WD) {
   const wt = new THREE.CanvasTexture(cv); wt.encoding = THREE.sRGBEncoding; wt.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const side = M(0x3a4245), deck = new THREE.Mesh(box(HALF * 2, 6, 52), [side, side, new THREE.MeshStandardMaterial({ map: wt, roughness: 0.9 }), side, side, side]);
   deck.position.set(0, -3, -WD + 21); deck.receiveShadow = true; scene.add(deck);
+  // stepped outline like the photo: a wider landward deck on the eastern section, and a finger pier at the west end
+  const pale = M(0xc4c6c1, { roughness: 0.9 });
+  const ext = new THREE.Mesh(box(HALF * 0.75, 6, 34), [side, side, pale, side, side, side]); ext.position.set(HALF * 0.625, -3, -WD + 63); ext.receiveShadow = true; scene.add(ext);
+  const pier = new THREE.Mesh(box(140, 6, 22), [side, side, pale, side, side, side]); pier.position.set(-HALF - 70, -3, -WD + 10); pier.receiveShadow = true; scene.add(pier);
+  const pierHead = new THREE.Mesh(box(26, 6, 70), [side, side, pale, side, side, side]); pierHead.position.set(-HALF - 150, -3, -WD + 10); scene.add(pierHead);
+  for (const dx of [-10, 10]) { const dolphin = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 6, 10), side); dolphin.position.set(-HALF - 150 + dx, -3, -WD - 40); scene.add(dolphin); }
   for (let i = 0; i < 26; i++) { const pile = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 6, 8), side); pile.position.set(-HALF + 20 + i * (HALF * 2 - 40) / 25, -4, -WD + 47); scene.add(pile); }
   const cwMat = new THREE.MeshStandardMaterial({ color: 0x5b6366, roughness: 0.9 }), len = WD - 50;
   for (const x of CAUSEWAYS) {
@@ -1128,6 +1134,14 @@ if (LOC.offshore) {
 }
 const BUILTIN_STATIC = scene.children.filter(o => ![hemi, sun, sun.target, water].includes(o));   // land slab, hinterland, road, fence, fenders, buildings, gate, light masts
 if (LOC.offshore) {
+  // green verge between the terminal fence and the highway, and the grass patch by the eastern shore
+  const grass = M(0x6f9a4f, { roughness: 1 });
+  const verge = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2 + 600, 4.6), grass); verge.rotation.x = -Math.PI / 2; verge.position.set(0, -0.3, 357.5); scene.add(verge);
+  const tri = new THREE.Shape([new THREE.Vector2(HALF - 170, 2), new THREE.Vector2(HALF - 8, 2), new THREE.Vector2(HALF - 8, -40)].map(v => v));
+  const patch = new THREE.Mesh(new THREE.ShapeGeometry(tri), grass); patch.rotation.x = -Math.PI / 2; patch.position.y = 0.08; scene.add(patch);
+  const hedge = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), M(0x3f7a35, { roughness: 1 }), 120), ho = new THREE.Object3D();
+  for (let i = 0; i < 120; i++) { ho.position.set(-HALF - 200 + i * ((HALF * 2 + 400) / 120), 1.6, 357.5); ho.scale.set(2.6, 2, 1.8); ho.updateMatrix(); hedge.setMatrixAt(i, ho.matrix); }
+  scene.add(hedge);
   const nT = 700, trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), M(0x3f7a35, { roughness: 1 }), nT), o = new THREE.Object3D();
   for (let i = 0; i < nT; i++) { const s = 5 + Math.random() * 6; o.position.set(-1500 + Math.random() * 3000, s * 0.8, 392 + Math.random() * 260); o.scale.set(s, s * 0.9, s); o.updateMatrix(); trees.setMatrixAt(i, o.matrix); trees.setColorAt(i, new THREE.Color().setHSL(0.27 + Math.random() * 0.06, 0.45, 0.25 + Math.random() * 0.12)); }
   trees.castShadow = true; scene.add(trees);
