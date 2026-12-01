@@ -613,7 +613,15 @@ const COL_PITCH = 135, BLK_LEN = 110, BLK_DEP = 20;
 const BAYS = 8, ROWS = 7, TIERS = 5, BLK_CAP = BAYS * ROWS * TIERS;
 const HALF = Math.max(520, LOC.berths * 333 / 2 + 10, LOC.yardCols * COL_PITCH / 2 + 60);   // half-width of the paved terminal
 const SCALE = HALF / 520;
-const BLOCK_X = Array.from({ length: LOC.yardCols }, (_, i) => (i - (LOC.yardCols - 1) / 2) * COL_PITCH);
+// Penang: the yard is laid out in three zones with wide paved gaps between them, as in the aerial photos
+const YARD_ZONES = LOC.offshore && LOC.yardCols >= 5 ? (n => { const a = Math.ceil(n / 3), b2 = Math.round((n - a) / 2); return [a, b2, n - a - b2]; })(LOC.yardCols) : null;
+const BLOCK_X = (() => {
+  if (!YARD_ZONES) return Array.from({ length: LOC.yardCols }, (_, i) => (i - (LOC.yardCols - 1) / 2) * COL_PITCH);
+  const pitch = 120, gap = 70, xs = []; let x = 0;
+  YARD_ZONES.forEach((n, zi) => { for (let k = 0; k < n; k++) { xs.push(x); x += pitch; } x += gap - (zi === YARD_ZONES.length - 1 ? 0 : 0); });
+  const mid = (xs[0] + xs[xs.length - 1]) / 2; return xs.map(v => v - mid);
+})();
+const ZONE_OF = i => { if (!YARD_ZONES) return 0; let k = i; for (let z = 0; z < 3; z++) { if (k < YARD_ZONES[z]) return z; k -= YARD_ZONES[z]; } return 2; };
 const BLOCK_Z = [95, 145, 195, 245].slice(0, LOC.yardRows);
 const CORRIDORS = [-(HALF - 38), ...BLOCK_X.slice(0, -1).map(x => x + COL_PITCH / 2), HALF - 38];
 const nearG = x => CORRIDORS.reduce((a, g) => Math.abs(g - x) < Math.abs(a - x) ? g : a, CORRIDORS[0]);
@@ -1028,6 +1036,11 @@ function landTexture() {
     for (let i = 0; i <= BAYS; i++) { const x = cx - BAYS * 6.2 + i * 12.4; g.beginPath(); g.moveTo(X(x), Z(cz - ROWS * 1.3)); g.lineTo(X(x), Z(cz + ROWS * 1.3)); g.stroke(); }
     g.strokeStyle = 'rgba(240,169,60,.55)'; g.lineWidth = 2; [cz - BLK_DEP / 2 - 3, cz + BLK_DEP / 2 + 3].forEach(z => { g.beginPath(); g.moveTo(X(cx - 58), Z(z)); g.lineTo(X(cx + 58), Z(z)); g.stroke(); });
   }));
+  // zone names painted on the yard road in front of each zone
+  if (YARD_ZONES) {
+    g.fillStyle = 'rgba(30,60,110,.8)'; g.font = 'bold 44px "Barlow Condensed", Arial Narrow, sans-serif'; g.textAlign = 'center';
+    let k = 0; YARD_ZONES.forEach((n, zi) => { const cx = (BLOCK_X[k] + BLOCK_X[k + n - 1]) / 2; g.fillText('ZONE ' + 'ABC'[zi], X(cx), Z(74)); k += n; });
+  }
   // parking stalls
   g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5;
   for (let i = 0; i < 60; i++) { const p = POOL_SPOT(i); g.strokeRect(X(p.x - 3.5), Z(p.z - 4), 7 * s, 8 * s); }
