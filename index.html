@@ -1151,16 +1151,16 @@ if (LOC.offshore) {
   sg2.drawImage(fc, 0, 0, 256, 512); sg2.fillStyle = '#3a4048'; sg2.fillRect(96, 30, 22, 452); sg2.fillRect(128, 30, 22, 452);
   const ft2 = new THREE.CanvasTexture(sc2); ft2.encoding = THREE.sRGBEncoding;
   const fLong = new THREE.MeshStandardMaterial({ map: ft2, roughness: 0.7 }), fShort = new THREE.MeshStandardMaterial({ map: ft, roughness: 0.7 }), roof = M(0x6c9b4e);
-  const OX = -HALF + 22, OZ = 222;   // along the west edge at the water, between the bike parking and the gate; front faces west
-  const office = new THREE.Mesh(box(34, 30, 46), [fLong, fLong, roof, roof, fShort, fShort]); office.position.set(OX, 15, OZ); office.castShadow = office.receiveShadow = true; scene.add(office);
+  const OX = -HALF + 60, OZ = 222;   // set back from the water so the bike parking sits in front of it (west); front faces west
+  const office = new THREE.Mesh(box(28, 30, 46), [fLong, fLong, roof, roof, fShort, fShort]); office.position.set(OX, 15, OZ); office.castShadow = office.receiveShadow = true; scene.add(office);
   const plant = new THREE.Mesh(box(14, 3, 10), M(0xd9d9d4)); plant.position.set(OX + 12, 31.5, OZ + 6); scene.add(plant);
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.4, 6, 12), M(0xf0f0ec)); stem.position.set(OX - 6, 33, OZ - 4); scene.add(stem);
   const cab = new THREE.Mesh(new THREE.CylinderGeometry(6, 4.6, 4, 8), new THREE.MeshStandardMaterial({ color: 0x3f7f9c, roughness: 0.2, metalness: 0.5 })); cab.position.set(OX - 6, 38, OZ - 4); scene.add(cab);
   const cabTop = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.4, 1, 8), M(0xf4f4f0)); cabTop.position.set(OX - 6, 40.5, OZ - 4); scene.add(cabTop);
-  const awning = new THREE.Mesh(box(4, 0.5, 48), M(0xa8322b)); awning.position.set(OX - 18.5, 3.6, OZ); awning.rotation.z = -0.25; scene.add(awning);
+  const awning = new THREE.Mesh(box(4, 0.5, 48), M(0xa8322b)); awning.position.set(OX - 15.5, 3.6, OZ); awning.rotation.z = -0.25; scene.add(awning);
   const osc = document.createElement('canvas'); osc.width = 512; osc.height = 96; const og = osc.getContext('2d'); og.fillStyle = '#1f4f9e'; og.font = 'bold 70px "Barlow Condensed", Arial Narrow, sans-serif'; og.textBaseline = 'middle'; og.fillText('PENANGPORT', 70, 52); og.fillStyle = '#f0a020'; og.fillRect(8, 10, 14, 76); og.beginPath(); og.arc(30, 36, 24, -Math.PI / 2, Math.PI / 2); og.fill();
   const ost = new THREE.CanvasTexture(osc); ost.encoding = THREE.sRGBEncoding;
-  const oSign = new THREE.Mesh(new THREE.PlaneGeometry(26, 4.9), new THREE.MeshBasicMaterial({ map: ost, transparent: true })); oSign.position.set(OX - 17.2, 32.6, OZ); oSign.rotation.y = -Math.PI / 2; scene.add(oSign);
+  const oSign = new THREE.Mesh(new THREE.PlaneGeometry(26, 4.9), new THREE.MeshBasicMaterial({ map: ost, transparent: true })); oSign.position.set(OX - 14.2, 32.6, OZ); oSign.rotation.y = -Math.PI / 2; scene.add(oSign);
   // CFS warehouses with white barrel-vault roofs
   const wall = M(0xd9dcd8), roofW = new THREE.MeshStandardMaterial({ color: 0xf4f6f6, roughness: 0.45, metalness: 0.1, side: THREE.DoubleSide });
   for (const [x, len] of [[150, 110], [470, 110]]) {
@@ -1213,14 +1213,15 @@ for (const [x, z] of mastPos) { const m = new THREE.Mesh(mastGeo, M(0x8d9496)); 
 const lampGlow = new THREE.InstancedMesh(new THREE.CircleGeometry(24, 24), new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), mastPos.length);
 mastPos.forEach(([x, z], i) => { const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.15, z); o.updateMatrix(); lampGlow.setMatrixAt(i, o.matrix); }); scene.add(lampGlow);
 if (LOC.offshore) {
-  // bike parking at the yard corner by the water: blue-roof shelters with motorcycles
-  const blue = M(0x3d8fd0, { roughness: 0.5 }), post = M(0xc8ccce), bx = -HALF + 46;
-  for (let k = 0; k < 4; k++) {
-    const roof = new THREE.Mesh(box(60, 0.5, 5), blue); roof.position.set(bx, 3, 108 + k * 13); roof.castShadow = true; scene.add(roof);
-    for (const dx of [-28, -9, 9, 28]) { const p = new THREE.Mesh(box(0.35, 3, 0.35), post); p.position.set(bx + dx, 1.5, 108 + k * 13 - 2); scene.add(p); }
+  // bike parking in front of the main building (between it and the water), rows parallel to the building
+  const blue = M(0x3d8fd0, { roughness: 0.5 }), post = M(0xc8ccce), bz = 222, blen = 46;
+  const rowsX = [-HALF + 9, -HALF + 18, -HALF + 27, -HALF + 36];
+  for (const x of rowsX) {
+    const roof = new THREE.Mesh(box(5, 0.5, blen), blue); roof.position.set(x, 3, bz); roof.castShadow = true; scene.add(roof);
+    for (const dz of [-21, -7, 7, 21]) { const p = new THREE.Mesh(box(0.35, 3, 0.35), post); p.position.set(x + 2, 1.5, bz + dz); scene.add(p); }
   }
-  const bikes = new THREE.InstancedMesh(box(0.7, 1.1, 1.9), M(0x333333, { roughness: 0.5 }), 120), co = new THREE.Object3D();
-  for (let i = 0; i < 120; i++) { co.position.set(bx - 27 + (i % 30) * 1.85, 0.6, 108 + Math.floor(i / 30) * 13); co.updateMatrix(); bikes.setMatrixAt(i, co.matrix); bikes.setColorAt(i, new THREE.Color([0x222222, 0xb03030, 0x2f5d8c, 0xd8d8d8, 0x3a6a3a][i % 5])); }
+  const bikes = new THREE.InstancedMesh(box(1.9, 1.1, 0.7), M(0x333333, { roughness: 0.5 }), 96), co = new THREE.Object3D();
+  for (let i = 0; i < 96; i++) { co.position.set(rowsX[Math.floor(i / 24)], 0.6, bz - 21.5 + (i % 24) * 1.87); co.updateMatrix(); bikes.setMatrixAt(i, co.matrix); bikes.setColorAt(i, new THREE.Color([0x222222, 0xb03030, 0x2f5d8c, 0xd8d8d8, 0x3a6a3a][i % 5])); }
   scene.add(bikes);
   // rock revetment along the west shore and the corner
   const rockM = M(0xc9b88f, { roughness: 1 });
@@ -3403,7 +3404,7 @@ if (LOC.offshore) {
   const add = (text, x, y, z) => { const el = mkLabel('z'); el.textContent = text; siteLabels.push({ el, x, y, z }); };
   add('Zone 1 · Wharf', 0, 70, -WD + 20);
   if (YARD_ZONES) { let k = 0; YARD_ZONES.forEach((n, zi) => { add(YARD_ZONE_NAMES[zi].replace('ZONE', 'Zone') + ' · Yard', (BLOCK_X[k] + BLOCK_X[k + n - 1]) / 2, 30, 170); k += n; }); }
-  add('Main building', -HALF + 22, 48, 222);
+  add('Main building', -HALF + 60, 48, 222);
   add('Gate', GX, 22, GZC);
 }
 function syncSiteLabels() { for (const l of siteLabels) placeLabel(l.el, l.x, l.y, l.z, layers.labels && builtinShown); }
