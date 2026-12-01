@@ -620,7 +620,8 @@ const nearG = x => CORRIDORS.reduce((a, g) => Math.abs(g - x) < Math.abs(a - x) 
 const GATE_LANES = LOC.gateLanes;
 const CAUSEWAYS = WD ? [-HALF * 0.62, 0, HALF * 0.62].map(Math.round) : [];
 const nearCauseway = x => CAUSEWAYS.reduce((a, c) => Math.abs(c - x) < Math.abs(a - x) ? c : a, CAUSEWAYS[0]);
-const GATE_LANE_X = i => 110 + i * 13;
+const GATE_LANE_X = i => (LOC.offshore ? -HALF + 72 : 110) + i * 13;   // Penang: main gate at the west end, by the office
+const GX = GATE_LANE_X((LOC.gateLanes - 1) / 2);
 const POOL_SPOT = i => ({ x: (LOC.offshore ? 292 : -462) + (i % 15) * 9, z: 288 + Math.floor(i / 15) * 9 });   // Penang: truck park on the east side, CFS by the office
 const VESSEL_NAMES = ['Meridian Star', 'Selat Pioneer', 'Andaman Crest', 'Kestrel Bay', 'Orient Halcyon', 'Coral Vantage', 'Lumen Trader', 'Pacific Ardent', 'Northern Lyra', 'Sunda Express', 'Teak Horizon', 'Monsoon Spirit', 'Azure Harbinger', 'Celadon Wave', 'Iron Heron', 'Bayan Voyager', 'Jade Corsair', 'Straits Endeavour', 'Silver Kingfisher', 'Gulf Sentinel'];
 const SERVICES = ['AEX2', 'IAX', 'FEX4', 'CIX', 'SEA3', 'ME1', 'AUS2', 'RSX'];
@@ -1025,7 +1026,7 @@ function landTexture() {
   for (let i = 0; i < 60; i++) { const p = POOL_SPOT(i); g.strokeRect(X(p.x - 3.5), Z(p.z - 4), 7 * s, 8 * s); }
   // gate lanes
   for (let i = 0; i < GATE_LANES; i++) { g.fillStyle = '#596265'; g.fillRect(X(GATE_LANE_X(i) - 4.5), Z(285), 9 * s, Z(355) - Z(285)); }
-  g.fillStyle = '#e8e2c8'; g.font = 'bold 28px "Barlow Condensed", Arial Narrow, sans-serif'; g.fillText('IN-GATE', X(170), Z(282));
+  g.fillStyle = '#e8e2c8'; g.font = 'bold 28px "Barlow Condensed", Arial Narrow, sans-serif'; g.fillText('IN-GATE', X(GX), Z(282));
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); tex.encoding = THREE.sRGBEncoding;
   return tex;
 }
@@ -1071,8 +1072,17 @@ const BOX_COLORS_RAIL = [0x2f5d8c, 0x8f2d2a, 0x2c7a6b, 0xc9822c, 0xd9d6cf, 0x6b6
 function building(w, h, d, x, z, col = 0xc9cdc8) { const m = new THREE.Mesh(box(w, h, d), M(col)); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; }
 if (!LOC.offshore) { building(70, 18, 26, -250, 318, 0xd4d7d2); building(60, 5, 26, -250, 318 + 0.01, 0x3d6a7d).position.y = 20.5; building(90, 14, 34, 380, 312, 0xb9bdb6); }
 building(36, 9, 18, 40, 315, 0xd9d3c4);
-const canopy = building(140, 1.5, 22, 168, 330, 0xe6e9ea); canopy.position.y = 8;
-for (let i = 0; i < 11; i++) { const p = building(0.8, 8, 0.8, 104 + i * 13, 320); const q = p.clone(); q.position.z = 340; scene.add(q); }
+if (!LOC.offshore) {
+  const canopy = building(140, 1.5, 22, GX, 330, 0xe6e9ea); canopy.position.y = 8;
+  for (let i = 0; i < 11; i++) { const p = building(0.8, 8, 0.8, GATE_LANE_X(0) - 6 + i * 13, 320); const q = p.clone(); q.position.z = 340; scene.add(q); }
+} else {
+  // gate complex like the photo: white arched roofs over the lanes, with a two-storey gate office
+  const wide = GATE_LANE_X(LOC.gateLanes - 1) - GATE_LANE_X(0) + 16, white = new THREE.MeshStandardMaterial({ color: 0xf6f7f7, roughness: 0.4, side: THREE.DoubleSide });
+  for (const [dz, r] of [[-7, 9], [7, 9]]) { const v = new THREE.Mesh(new THREE.CylinderGeometry(r, r, wide, 28, 1, true, 0, Math.PI), white); v.rotation.z = Math.PI / 2; v.position.set(GX, 9, 330 + dz); v.castShadow = true; scene.add(v); }
+  for (let i = 0; i <= LOC.gateLanes; i++) for (const z of [318, 342]) building(0.9, 9, 0.9, GATE_LANE_X(0) - 6.5 + i * 13, z, 0xdfe3e4);
+  const go = building(30, 10, 18, GATE_LANE_X(LOC.gateLanes - 1) + 26, 330, 0xe9ecea);
+  const goRoof = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 30, 20, 1, true, 0, Math.PI), white); goRoof.rotation.z = Math.PI / 2; goRoof.position.set(go.position.x, 10, 330); scene.add(goRoof);
+}
 const booths = new THREE.InstancedMesh(box(2.2, 3, 3), M(0x3d6a7d), GATE_LANES);
 for (let i = 0; i < GATE_LANES; i++) { const o = new THREE.Object3D(); o.position.set(GATE_LANE_X(i) + 5.5, 1.5, 330); o.updateMatrix(); booths.setMatrixAt(i, o.matrix); } scene.add(booths);
 
@@ -1088,7 +1098,7 @@ if (LOC.offshore) {
   const wing = new THREE.Mesh(box(30, 16, 22), [facade, facade, roof, facade, facade, facade]); wing.position.set(-195, 8, 324); wing.castShadow = true; scene.add(wing);
   // CFS warehouses with white barrel-vault roofs
   const wall = M(0xd9dcd8), roofW = new THREE.MeshStandardMaterial({ color: 0xf4f6f6, roughness: 0.45, metalness: 0.1, side: THREE.DoubleSide });
-  for (const [x, len] of [[-440, 110], [470, 110]]) {
+  for (const [x, len] of [[150, 110], [470, 110]]) {
     const depth = 40, wallH = 9;
     const body = new THREE.Mesh(box(len, wallH, depth), wall); body.position.set(x, wallH / 2, 312); body.castShadow = body.receiveShadow = true; scene.add(body);
     for (const dz of [-depth / 4, depth / 4]) {
@@ -1131,6 +1141,28 @@ if (LOC.offshore) {
   rev.position.set(-HALF, -3.2, 215); scene.add(rev);                                                    // rock revetment
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 6, 48, 1, false, Math.PI, Math.PI), M(0xb7b9b3, { roughness: 0.95 }));
   pad.position.set(-HALF, -3, 215); pad.receiveShadow = true; scene.add(pad);                            // rounded paved end of the terminal
+  // staff car park with blue-roof shelters on the rounded end
+  const blue = M(0x3d8fd0, { roughness: 0.5 }), post = M(0xc8ccce);
+  for (let k = 0; k < 5; k++) {
+    const roof = new THREE.Mesh(box(46, 0.6, 7), blue); roof.position.set(-590, 3.4, 140 + k * 16); roof.castShadow = true; scene.add(roof);
+    for (const dx of [-21, 0, 21]) { const p = new THREE.Mesh(box(0.4, 3.2, 0.4), post); p.position.set(-590 + dx, 1.6, 140 + k * 16 - 3); scene.add(p); }
+  }
+  const cars = new THREE.InstancedMesh(box(4.4, 1.5, 2), M(0xffffff, { roughness: 0.4, metalness: 0.4 }), 60), co = new THREE.Object3D();
+  for (let i = 0; i < 60; i++) { co.position.set(-610 + (i % 12) * 3.6, 0.8, 136 + Math.floor(i / 12) * 16); co.rotation.y = Math.PI / 2; co.updateMatrix(); cars.setMatrixAt(i, co.matrix); cars.setColorAt(i, new THREE.Color([0xf2f2f2, 0x222222, 0x9aa2a8, 0xb03030, 0x2f5d8c][i % 5])); }
+  scene.add(cars);
+  const trees2 = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), M(0x3f7a35, { roughness: 1 }), 14);
+  for (let i = 0; i < 14; i++) { co.position.set(-640 + (i % 7) * 12, 4, 230 + Math.floor(i / 7) * 14); co.rotation.y = 0; co.scale.set(5, 5, 5); co.updateMatrix(); trees2.setMatrixAt(i, co.matrix); co.scale.set(1, 1, 1); }
+  scene.add(trees2);
+  // floating mosque on its jetty off the seawall
+  const mw = M(0xf4f4f0, { roughness: 0.6 });
+  const walk = new THREE.Mesh(box(120, 1.2, 7), M(0xd8d4c8)); walk.position.set(-712, 0.4, 175); scene.add(walk);
+  for (let i = 0; i < 8; i++) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 4, 6), M(0x8a8a86)); pl.position.set(-660 - i * 15, -1.6, 175); scene.add(pl); }
+  const deckM = new THREE.Mesh(box(46, 2, 40), M(0xd8d4c8)); deckM.position.set(-795, 0, 175); scene.add(deckM);
+  const hall = new THREE.Mesh(box(26, 10, 26), mw); hall.position.set(-795, 6, 175); hall.castShadow = true; scene.add(hall);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mw); dome.position.set(-795, 11, 175); dome.castShadow = true; scene.add(dome);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.8, 4, 8), M(0xd9b44a)); tip.position.set(-795, 22, 175); scene.add(tip);
+  const minaret = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 34, 12), mw); minaret.position.set(-812, 17, 158); minaret.castShadow = true; scene.add(minaret);
+  const mcap = new THREE.Mesh(new THREE.ConeGeometry(2.2, 6, 12), mw); mcap.position.set(-812, 37, 158); scene.add(mcap);
 }
 const BUILTIN_STATIC = scene.children.filter(o => ![hemi, sun, sun.target, water].includes(o));   // land slab, hinterland, road, fence, fenders, buildings, gate, light masts
 if (LOC.offshore) {
@@ -1579,7 +1611,7 @@ const VIEWS = {
   quay: [[-120, 95, -230 - WD], [30, 15, 10 - WD]],
   aerial: [[420 * SCALE, 360 * SCALE, 820], [-60, 0, 40 - WD * 0.3]],   // from the landside, like the aerial photos
   yard: [[260, 240, -10], [0, 0, 175]],
-  gate: [[360, 120, 470], [170, 0, 315]],
+  gate: [[GX + 190, 120, 470], [GX, 0, 315]],
   anchor: [[-300, 260, -150], [0, 0, -520]],
   plan: [[0, 1150 * SCALE, 60], [0, 0, 175]],
 };
@@ -1749,7 +1781,7 @@ function selPos() {
   if (sel.kind === 'block') { const b = bById(Sim, sel.id); return [b.cx, b.cz, 64]; }
   if (sel.kind === 'cam') { const c = cams.find(c => c.id === sel.id); return c ? [c.x, c.z, 9] : null; }
   if (sel.kind === 'ant') { const a = ants.find(a => a.id === sel.id); return a ? [a.x, a.z, 10] : null; }
-  if (sel.kind === 'gate') return [170, 320, 80];
+  if (sel.kind === 'gate') return [GX, 320, 80];
   return null;
 }
 function select(s, fly) {
