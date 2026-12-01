@@ -199,6 +199,7 @@ dialog.locdlg.ovdlg{width:min(1120px,96vw)}
 .ovtable td.mono{font-family:var(--mono);font-size:11px}
 
 .lbl.o{background:#d65cf0;color:#1a0420;border-color:#d65cf0}
+.lbl.z{font-family:var(--display);font-size:14px;font-weight:700;letter-spacing:.04em;background:rgba(240,169,60,.92);color:#1b1205;border-color:#f0a93c;padding:2px 8px}
 #modeSeg button{font-family:var(--body)}
 
 /* Locations */
@@ -614,7 +615,9 @@ const BAYS = 8, ROWS = 7, TIERS = 5, BLK_CAP = BAYS * ROWS * TIERS;
 const HALF = Math.max(520, LOC.berths * 333 / 2 + 10, LOC.yardCols * COL_PITCH / 2 + 60);   // half-width of the paved terminal
 const SCALE = HALF / 520;
 // Penang: the yard is laid out in three zones with wide paved gaps between them, as in the aerial photos
-const YARD_ZONES = LOC.offshore && LOC.yardCols >= 5 ? (n => { const a = Math.ceil(n / 3), b2 = Math.round((n - a) / 2); return [a, b2, n - a - b2]; })(LOC.yardCols) : null;
+// Zone 1 is the offshore wharf; onshore, Zone 3 is the central yard behind the main building and Zone 2 the yard to its east
+const YARD_ZONES = LOC.offshore && LOC.yardCols >= 4 ? (n => { const a = Math.ceil(n * 0.57); return [a, n - a]; })(LOC.yardCols) : null;
+const YARD_ZONE_NAMES = ['ZONE 3', 'ZONE 2'];
 const BLOCK_X = (() => {
   if (!YARD_ZONES) return Array.from({ length: LOC.yardCols }, (_, i) => (i - (LOC.yardCols - 1) / 2) * COL_PITCH);
   const pitch = 120, gap = 70, xs = []; let x = 0;
@@ -1039,7 +1042,7 @@ function landTexture() {
   // zone names painted on the yard road in front of each zone
   if (YARD_ZONES) {
     g.fillStyle = 'rgba(30,60,110,.8)'; g.font = 'bold 44px "Barlow Condensed", Arial Narrow, sans-serif'; g.textAlign = 'center';
-    let k = 0; YARD_ZONES.forEach((n, zi) => { const cx = (BLOCK_X[k] + BLOCK_X[k + n - 1]) / 2; g.fillText('ZONE ' + 'ABC'[zi], X(cx), Z(74)); k += n; });
+    let k = 0; YARD_ZONES.forEach((n, zi) => { const cx = (BLOCK_X[k] + BLOCK_X[k + n - 1]) / 2; g.fillText(YARD_ZONE_NAMES[zi], X(cx), Z(74)); k += n; });
   }
   // parking stalls
   g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5;
@@ -1079,6 +1082,7 @@ if (WD) {
   g.setLineDash([24, 18]); g.strokeStyle = 'rgba(240,215,120,.75)'; g.lineWidth = 2; [11, 21].forEach(z => { g.beginPath(); g.moveTo(X(-(HALF - 10)), Z(z)); g.lineTo(X(HALF - 10), Z(z)); g.stroke(); }); g.setLineDash([]);
   g.fillStyle = '#ecE6cc'; g.font = 'bold 30px "Barlow Condensed", Arial Narrow, sans-serif'; g.textAlign = 'center';
   BERTHS.forEach(b => { g.fillText(b.id, X(b.x), Z(42)); g.fillRect(X(b.x - b.len / 2) + 2, Z(36), 4, 14); });
+  g.fillStyle = 'rgba(30,60,110,.8)'; g.font = 'bold 34px "Barlow Condensed", Arial Narrow, sans-serif'; g.fillText('ZONE 1 · WHARF', X(-HALF + 140), Z(42));
   const wt = new THREE.CanvasTexture(cv); wt.encoding = THREE.sRGBEncoding; wt.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const side = M(0x3a4245), deck = new THREE.Mesh(box(HALF * 2, 6, 52), [side, side, new THREE.MeshStandardMaterial({ map: wt, roughness: 0.9 }), side, side, side]);
   deck.position.set(0, -3, -WD + 21); deck.receiveShadow = true; scene.add(deck);
@@ -3395,6 +3399,17 @@ if (!loadAnts()) {
 }
 ants.forEach(a => { a.ref ??= a.mode === 'url' ? a.api : ''; setAntApi(a); }); antsLoaded = true; saveAnts();
 
+/* ================= Site labels: the zones, main building and gate (Penang) ================= */
+const siteLabels = [];
+if (LOC.offshore) {
+  const add = (text, x, y, z) => { const el = mkLabel('z'); el.textContent = text; siteLabels.push({ el, x, y, z }); };
+  add('Zone 1 · Wharf', 0, 70, -WD + 20);
+  if (YARD_ZONES) { let k = 0; YARD_ZONES.forEach((n, zi) => { add(YARD_ZONE_NAMES[zi].replace('ZONE', 'Zone') + ' · Yard', (BLOCK_X[k] + BLOCK_X[k + n - 1]) / 2, 30, 170); k += n; }); }
+  add('Main building', -HALF + 50, 48, 28);
+  add('Gate', GX, 22, GZC);
+}
+function syncSiteLabels() { for (const l of siteLabels) placeLabel(l.el, l.x, l.y, l.z, layers.labels && builtinShown); }
+
 /* ================= Main loop ================= */
 function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(stage);
@@ -3404,7 +3419,7 @@ function frame(now) {
   let simDt = dtR * speed; while (simDt > 0) { const d = Math.min(simDt, 1); step(Sim, P, d); simDt -= d; }
   if (tween) { tween.k = Math.min(1, tween.k + dtR / tween.dur); const k = smooth(tween.k); cam.position.lerpVectors(tween.p0, tween.p1, k); controls.target.lerpVectors(tween.t0, tween.t1, k); if (tween.k >= 1) tween = null; }
   if (through) poseThrough(); else controls.update();
-  syncScene(rt); syncAnts(rt); syncDeviceStatus(rt); syncObs(rt); tickFeeds(dtR);
+  syncScene(rt); syncAnts(rt); syncDeviceStatus(rt); syncObs(rt); syncSiteLabels(); tickFeeds(dtR);
   renderer.render(scene, cam);
   uiAcc += dtR; slowAcc += dtR;
   if (uiAcc > 0.5) { uiAcc = 0; renderKPIs(); renderAlerts(); renderInspector(false); }
