@@ -702,14 +702,23 @@ function syncFleet(S, p) {
 }
 
 /* Road routing: every place exits onto a corridor, corridors join the main quay road or the north road */
-function exitPts(l) {
-  if (l.k === 'q') { if (!WD) return [[l.x, QUAY_LANE_Z], [l.x, MAIN_Z]]; const cw = nearCauseway(l.x); return [[l.x, QUAY_LANE_Z], [cw, QUAY_LANE_Z], [cw, MAIN_Z]]; }
+// Offshore wharf (Dhanu's annotated aerial photo): one-way loop. Trucks run east along the main road, go out to the wharf on the
+// causeway east of their crane (inner lane), and come back on the causeway west of it (outer lane), then into the yard.
+const cwEast = x => CAUSEWAYS.find(c => c >= x - 1) ?? CAUSEWAYS[CAUSEWAYS.length - 1];
+const cwWest = x => [...CAUSEWAYS].reverse().find(c => c <= x + 1) ?? CAUSEWAYS[0];
+const QUAY_OUT_Z = QUAY_LANE_Z + 10;
+function exitPts(l, leaving = true) {
+  if (l.k === 'q') {
+    if (!WD) return [[l.x, QUAY_LANE_Z], [l.x, MAIN_Z]];
+    if (leaving) { const cw = cwWest(l.x); return [[l.x, QUAY_LANE_Z], [l.x, QUAY_OUT_Z], [cw - 5, QUAY_OUT_Z], [cw - 5, MAIN_Z]]; }
+    const cw = cwEast(l.x); return [[l.x, QUAY_LANE_Z], [cw + 5, QUAY_LANE_Z], [cw + 5, MAIN_Z]];
+  }
   if (l.k === 'b') { const g = nearG(l.x); return [[l.x, l.z], [g, l.z]]; }
   if (OFFGATE) return l.exit ? [[l.x, l.z], [l.x, NORTH_Z]] : [[l.x, l.z], [-430, l.z], [-430, NORTH_Z]];
   const g = nearG(l.x); return [[l.x, l.z], [l.x, NORTH_Z], [g, NORTH_Z]];
 }
 function route(a, b) {
-  const A = exitPts(a), B = exitPts(b).reverse();
+  const A = exitPts(a, true), B = exitPts(b, false).reverse();
   const ea = A[A.length - 1], eb = B[0];
   let mid = [];
   if (Math.abs(ea[0] - eb[0]) > 0.5) {
@@ -1101,6 +1110,15 @@ if (WD) {
   for (const x of CAUSEWAYS) {
     const c = new THREE.Mesh(box(22, 4, len), [side, side, cwMat, side, side, side]); c.position.set(x, -2, -WD + 46 + len / 2); c.receiveShadow = true; scene.add(c);
     for (const sx of [-11, 11]) { const rail = new THREE.Mesh(box(0.4, 1.1, len), M(0xb9c1c4)); rail.position.set(x + sx, 0.55, -WD + 46 + len / 2); scene.add(rail); }
+  }
+  // painted one-way arrows: out to the wharf on the east lane of each causeway, back on the west lane
+  const arrowGeo = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 4), new THREE.Vector2(3, -2), new THREE.Vector2(0, -0.5), new THREE.Vector2(-3, -2)]));
+  const arrowMat = new THREE.MeshBasicMaterial({ color: 0xf6f3e8 });
+  for (const x of CAUSEWAYS) for (let z = -WD + 70; z < -20; z += 45) for (const dir of [1, -1]) {
+    const a = new THREE.Mesh(arrowGeo, arrowMat); a.rotation.x = -Math.PI / 2; a.rotation.z = dir > 0 ? 0 : Math.PI; a.position.set(x + dir * 5, 0.12, z + (dir > 0 ? 0 : 20)); scene.add(a);
+  }
+  for (let x = -HALF + 40; x < HALF - 20; x += 60) for (const [z, rz] of [[QUAY_LANE_Z, Math.PI / 2], [QUAY_OUT_Z, Math.PI / 2]]) {   // both wharf lanes run west
+    const a = new THREE.Mesh(arrowGeo, arrowMat); a.rotation.x = -Math.PI / 2; a.rotation.z = rz; a.position.set(x, 0.12, z); scene.add(a);
   }
 }
 
