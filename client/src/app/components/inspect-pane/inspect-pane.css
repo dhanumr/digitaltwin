@@ -1,0 +1,6 @@
+.insp h3{font-family:var(--display);font-size:24px;font-weight:600;margin:0;line-height:1.1}
+.insp .sub{color:var(--muted);font-size:12px;margin-top:2px}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:12px}
+dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--panel-2);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}

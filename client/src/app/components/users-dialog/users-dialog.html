@@ -1,0 +1,21 @@
+<form method="dialog" id="usersForm">
+  <h3>Users</h3>
+  <div id="usersAdmin">
+    <div class="alerts" id="usersList"></div>
+    <h2 style="margin:6px 0 0">Add user</h2>
+    <div class="grid">
+      <label>User name<input id="u_name" maxlength="32" autocomplete="off"></label>
+      <label>Role<select id="u_role"><option value="operator">Operator (view, calibrate)</option><option value="admin">Admin (also devices, users)</option></select></label>
+      <label style="grid-column:1/-1">Password (8+ characters)<input id="u_pass" type="password" autocomplete="new-password" maxlength="128"></label>
+    </div>
+    <div class="btnrow"><button type="button" class="btn primary" id="u_add">Add user</button></div>
+  </div>
+  <h2 style="margin:6px 0 0">Change my password</h2>
+  <div class="grid">
+    <label>Current password<input id="u_cur" type="password" autocomplete="current-password" maxlength="128"></label>
+    <label>New password<input id="u_new" type="password" autocomplete="new-password" maxlength="128"></label>
+  </div>
+  <div class="btnrow"><button type="button" class="btn" id="u_pw">Change password</button></div>
+  <p class="status" id="u_msg"></p>
+  <div class="actions"><button type="button" class="btn" id="usersClose">Close</button></div>
+</form>

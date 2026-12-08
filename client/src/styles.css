@@ -1,0 +1,25 @@
+/* Base reset and VAI-TWIN design tokens, shared by the sign-in page and the twin */
+:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}
+img{max-width:100%}
+[hidden]:not([hidden=until-found i]){display:none!important}
+
+/* Layout: control-room shell. KPI rail left, live 3D terminal centre, planning tabs right; stacks on phones. */
+:root{
+  --bg:#0c1519; --panel:#111d22; --panel-2:#16252b; --line:#213840; --fg:#dbe7e5; --muted:#8aa3a2;
+  --accent:#f0a93c;          /* sodium-lamp amber */
+  --sea:#57b6c9;             /* harbour cyan, CCTV */
+  --ok:#5cc98a; --warn:#f2c14e; --crit:#ef6161;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+
+/* Angular host elements take no space, so the page layout is the same as plain HTML */
+app-root,app-twin-page,app-login{display:contents}
+
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}

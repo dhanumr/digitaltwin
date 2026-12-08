@@ -1,0 +1,20 @@
+header.top{grid-area:top;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
+.brand svg{flex:none}
+.brand b{font-family:var(--display);font-size:22px;font-weight:700;letter-spacing:.02em;display:block;line-height:1}
+.brand span{color:var(--muted);font-size:12px}
+.sim-tag{font-family:var(--mono);font-size:11px;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:3px;padding:1px 6px;margin-left:6px}
+.clock{font-family:var(--mono);font-size:15px;font-variant-numeric:tabular-nums;padding:6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.clock small{color:var(--muted);font-size:11px;margin-left:6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
+.seg button{background:none;border:0;padding:6px 10px;font-family:var(--mono);font-size:12px;color:var(--muted);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#1b1205;font-weight:600}
+.alert-btn{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.alert-btn .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.alert-btn.has-warn .dot{background:var(--warn)} .alert-btn.has-crit .dot{background:var(--crit);box-shadow:0 0 0 3px color-mix(in srgb,var(--crit) 30%,transparent)}
+#modeSeg button{font-family:var(--body)}
+/* Locations */
+.locbar{display:flex;align-items:center;gap:6px}
+.locbar select{max-width:220px;padding:6px 8px}
+@media (max-width:920px){ .clock{font-size:13px} }

@@ -1,0 +1,16 @@
+<main>
+  <div class="brand">
+    <svg width="40" height="40" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="6" fill="none" stroke="#f0a93c" stroke-width="1.5"/><path d="M9 27V9h3v18M22 27V9h3v18M7 11h22M18 11v7M15.5 18h5v3h-5z" stroke="#f0a93c" stroke-width="1.6" fill="none"/></svg>
+    <div><b>VAI-TWIN</b><span>Port operations digital twin</span></div>
+  </div>
+  <h1 id="title">{{ setup() ? 'Create the admin account' : 'Sign in' }}</h1>
+  <p class="lead" id="lead">{{ setup() ? 'First run: choose the user name and password for the VAI-TWIN administrator. You can add more users after signing in.' : 'Use your VAI-TWIN account.' }}</p>
+  <form id="f" autocomplete="on" (submit)="submit($event, user.value, pass.value, pass2.value)">
+    <label>User name<input #user id="user" name="username" autocomplete="username" required maxlength="32" autofocus></label>
+    <label>Password<input #pass id="pass" name="password" type="password" [attr.autocomplete]="setup() ? 'new-password' : 'current-password'" required maxlength="128"></label>
+    <label id="pass2Row" [hidden]="!setup()">Confirm password<input #pass2 id="pass2" type="password" autocomplete="new-password" maxlength="128" [required]="setup()"></label>
+    <p class="err" id="err" role="alert">{{ error() }}</p>
+    <button id="go" type="submit" [disabled]="busy()">{{ setup() ? 'Create account and sign in' : 'Sign in' }}</button>
+  </form>
+  <p class="foot" id="foot">{{ setup() ? 'Passwords are stored hashed in server/users.json on this computer only.' : 'Accounts are managed by your VAI-TWIN admin.' }}</p>
+</main>

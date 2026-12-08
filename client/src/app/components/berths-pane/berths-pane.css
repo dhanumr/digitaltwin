@@ -1,0 +1,14 @@
+/* Gantt */
+.gantt{position:relative;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:22px 0 6px;overflow:hidden}
+.g-axis{position:absolute;top:0;left:34px;right:0;height:20px}
+.g-axis span{position:absolute;top:4px;transform:translateX(-50%);font-family:var(--mono);font-size:9.5px;color:var(--muted)}
+.g-row{position:relative;height:30px;margin-left:34px;border-top:1px dashed rgba(255,255,255,.05)}
+.g-row b{position:absolute;left:-30px;top:8px;font-family:var(--mono);font-size:10.5px;color:var(--muted);font-weight:500}
+.g-bar{position:absolute;top:4px;height:22px;border-radius:4px;font-size:10px;line-height:22px;padding:0 5px;overflow:hidden;white-space:nowrap;cursor:pointer;border:1px solid transparent}
+.g-bar.done{background:#2a3a40;color:var(--muted)}
+.g-bar.live{background:var(--accent);color:#1b1205;font-weight:600}
+.g-bar.plan{background:transparent;border-color:var(--sea);color:var(--sea)}
+.g-bar.late{border-color:var(--warn);color:var(--warn);background:repeating-linear-gradient(135deg,transparent 0 5px,rgba(242,193,78,.12) 5px 10px)}
+.g-wait{position:absolute;top:13px;height:4px;background:var(--warn);opacity:.55;border-radius:2px}
+.g-now{position:absolute;top:0;bottom:0;width:2px;background:var(--crit);z-index:1}
+.g-grid{position:absolute;top:20px;bottom:0;width:1px;background:rgba(255,255,255,.05)}

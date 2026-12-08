@@ -1,0 +1,30 @@
+<p class="note">Changes apply to the live simulation immediately. Run a forecast to compare the next 24 hours against the default plan.</p>
+<div class="ctl"><label for="w_trucks">Terminal truck fleet</label><output id="o_trucks"></output><input type="range" id="w_trucks" min="10" max="60" step="1"><span class="hint">Prime movers shuttling between quay cranes and yard</span></div>
+<div class="ctl"><label for="w_cpv">Max cranes per vessel</label><output id="o_cpv"></output><input type="range" id="w_cpv" min="1" max="6" step="1"></div>
+<div class="ctl"><label for="w_rate">Crane cycle rate</label><output id="o_rate"></output><input type="range" id="w_rate" min="18" max="40" step="1"><span class="hint">Moves per hour when a truck is waiting</span></div>
+<div class="ctl"><label for="w_arr">Vessel arrival interval</label><output id="o_arr"></output><input type="range" id="w_arr" min="4" max="20" step="0.5"></div>
+<div class="ctl"><label for="w_lanes">Gate lanes open</label><output id="o_lanes"></output><input type="range" id="w_lanes" min="2" max="10" step="1"></div>
+<div class="ctl"><label for="w_gate">External truck demand</label><output id="o_gate"></output><input type="range" id="w_gate" min="0.4" max="2" step="0.05"></div>
+<div class="btnrow">
+  <button class="btn primary" id="runFc">Run 24 h forecast</button>
+  <button class="btn" id="resetP">Reset to plan</button>
+</div>
+<div id="fcOut"></div>
+<h2 style="margin-top:4px">Disruption scenarios</h2>
+<div class="btnrow">
+  <button class="btn danger" id="sc_bunch">Vessel bunching</button>
+  <button class="btn danger" id="sc_crane">Two crane breakdowns</button>
+  <button class="btn danger" id="sc_gate">Gate surge 4 h</button>
+</div>
+<h2 style="margin-top:4px">CCTV planning</h2>
+<div class="btnrow" style="align-items:center">
+  <select id="camType" aria-label="Camera type"><option value="BUL">Bullet 60°, 110 m</option><option value="PAN">Panoramic 180°, 70 m</option><option value="FSH">Fisheye 360°, 34 m</option></select>
+  <button class="btn" id="addCam">Place camera</button>
+</div>
+<p class="note" id="covNote"></p>
+<h2 style="margin-top:4px">Antennas</h2>
+<div class="btnrow" style="align-items:center">
+  <select id="antType" aria-label="Antenna type"><option value="link">Point-to-point radio link</option><option value="ap">Wi-Fi access point</option><option value="lte">Private LTE / 5G cell</option></select>
+  <button class="btn" id="addAnt">Place antenna</button>
+</div>
+<p class="note">Click an antenna to connect it to a Mimosa radio through the local proxy, or to any status URL. Until then it shows simulated status.</p>

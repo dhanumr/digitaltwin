@@ -1,0 +1,19 @@
+<canvas id="c" aria-label="3D view of the container terminal"></canvas>
+<div id="labels"></div>
+<div class="mode-banner" id="placeBanner" hidden><span id="placeTxt">Click the terminal to place a camera</span> <button id="placeCancel">Cancel</button></div>
+<div class="through" id="through" hidden>
+  <div class="through-frame" id="throughFrame"></div>
+  <div class="through-bar"><b id="throughName"></b><label>Real image <input type="range" id="throughOp" min="0" max="1" step="0.05" value="0.5"></label><span class="muted">Adjust heading, height, tilt and FOV in the panel until the model lines up</span><button class="btn" id="throughExit">Exit camera view</button></div>
+</div>
+<div class="hud">
+  <div class="legend">
+    <span><i style="background:#5cc98a"></i>Working</span>
+    <span><i style="background:#57b6c9"></i>Travelling</span>
+    <span><i style="background:#8aa3a2"></i>Idle</span>
+    <span><i style="background:#ef6161"></i>Fault</span>
+    <span><i style="background:#f0a93c"></i>Terminal truck</span>
+    <span><i style="background:#dfe6ea"></i>External truck</span>
+  </div>
+  <div class="coverage-pill" id="covPill" hidden>CCTV coverage —</div>
+</div>
+<div class="loading" id="loading">Warming up the simulation…</div>

@@ -1,0 +1,11 @@
+<h2>Site image</h2>
+<p class="note" id="siteHint">Upload an aerial photo, drone shot, site plan or PDF drawing (first page) of this location. It is laid on the ground under the 3D terminal so you can line the model up with the real site.</p>
+<div class="btnrow"><label class="btn" style="cursor:pointer">Upload image<input type="file" id="siteFile" accept="image/*,.pdf,application/pdf" hidden></label><button class="btn danger" id="siteClear">Remove</button></div>
+<div id="siteCtl" hidden>
+  <div class="ctl"><label for="s_opacity">Opacity</label><output id="so_opacity"></output><input type="range" id="s_opacity" min="0" max="1" step="0.05"></div>
+  <div class="ctl"><label for="s_width">Image width</label><output id="so_width"></output><input type="range" id="s_width" min="100" max="4000" step="5"></div>
+  <div class="ctl"><label for="s_x">Move along quay</label><output id="so_x"></output><input type="range" id="s_x" min="-1500" max="1500" step="1"></div>
+  <div class="ctl"><label for="s_z">Move inland</label><output id="so_z"></output><input type="range" id="s_z" min="-600" max="900" step="1"></div>
+  <div class="ctl"><label for="s_rot">Rotate</label><output id="so_rot"></output><input type="range" id="s_rot" min="-180" max="180" step="0.5"></div>
+  <p class="note">Tip: switch to the Plan view and lower the opacity to match quay edges and yard blocks.</p>
+</div>

@@ -1,0 +1,2 @@
+table.fc td:nth-child(n+2),table.fc th:nth-child(n+2){text-align:right;font-family:var(--mono)}
+.better{color:var(--ok)} .worse{color:var(--crit)}

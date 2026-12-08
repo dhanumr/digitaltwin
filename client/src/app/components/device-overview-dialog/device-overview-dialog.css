@@ -1,0 +1,19 @@
+dialog.locdlg.ovdlg{width:min(1120px,96vw)}
+.ovdlg form{max-height:90vh;overflow:auto}
+.ovhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ovhead h3{margin-right:auto}
+.ovtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.ovt{background:var(--panel-2);border-radius:6px;padding:8px 10px;cursor:pointer;border:1px solid transparent;position:relative}
+.ovt:hover{border-color:var(--line)}
+.ovt span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.ovt b{font-family:var(--display);font-size:30px;font-weight:600;line-height:1.1}
+.ovt.ok b{color:var(--ok)} .ovt.warn b{color:var(--warn)} .ovt.crit b{color:var(--crit)} .ovt.info b{color:var(--sea)}
+.ovlocs tr[data-loc],.ovtable tr[data-i]{cursor:pointer}
+.ovlocs tr[data-loc]:hover td,.ovtable tr[data-i]:hover td{background:var(--panel-2)}
+.ovfilters{display:flex;gap:8px;flex-wrap:wrap}
+.ovfilters input,.ovfilters select{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:6px 8px;color:var(--fg)}
+.ovfilters input{flex:1 1 220px}
+.ovscroll{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.ovtable th{position:sticky;top:0;background:var(--panel);z-index:1}
+.ovtable th.sortable{cursor:pointer;user-select:none}
+.ovtable td.mono{font-family:var(--mono);font-size:11px}

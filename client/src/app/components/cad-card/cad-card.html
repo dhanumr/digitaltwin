@@ -1,0 +1,22 @@
+<h2>CAD drawing (3D site model)</h2>
+<p class="note" id="cadHint">Upload the AutoCAD drawing of this location as PDF or DXF. Closed outlines become 3D buildings, yard blocks and paved areas by layer. Scanned PDFs become an underlay you can trace over. DWG works too when the local server and the free ODA File Converter are installed.</p>
+<div class="btnrow"><label class="btn" style="cursor:pointer">Upload PDF / DXF / DWG<input type="file" id="cadFile" accept=".pdf,.dxf,.dwg,application/pdf" hidden></label><button class="btn" id="cadTrace" title="Click corners on the map to draw an outline">Trace outline</button><button class="btn danger" id="cadClear">Remove</button></div>
+<div id="traceBar" hidden class="tracebar">
+  <div id="traceDraw"><p class="note">Click the corners on the map. Click the first point again (or Finish) to close. <b id="traceN"></b></p>
+    <div class="btnrow"><button class="btn" id="traceUndo">Undo point</button><button class="btn primary" id="traceDone">Finish</button><button class="btn" id="traceCancel">Cancel</button></div></div>
+  <div id="traceSave" hidden><div class="grid2"><label class="field">Type<select id="traceType"><option value="building">Building</option><option value="yard">Yard block</option><option value="quay">Quay / paved area</option><option value="wall">Fence / wall</option></select></label>
+    <label class="field">Height (m)<input id="traceH" type="number" min="0" max="300" step="0.1" value="12"></label></div>
+    <div class="btnrow"><button class="btn primary" id="traceOk">Add to model</button></div></div>
+</div>
+<p class="status" id="cadMsg"></p>
+<div id="cadCtl" hidden>
+  <p class="note" id="cadInfo"></p>
+  <div class="btnrow"><button class="btn primary" id="cadLayers">Layers &amp; heights…</button><button class="btn" id="cadCalib">Calibrate scale</button><button class="btn" id="cadAlign" title="Match the drawing to the aerial photo with two points">Align to photo</button><button class="btn" id="cadFit">Re-centre</button></div>
+  <div class="grid2"><label class="field">Drawing units<select id="cad_units"><option value="0">Auto (from file)</option><option value="6">Metres</option><option value="4">Millimetres</option><option value="5">Centimetres</option><option value="2">Feet</option><option value="1">Inches</option></select></label>
+  <label class="field" style="flex-direction:row;align-items:center;gap:6px;margin-top:16px"><input type="checkbox" id="cad_flip"> Mirror</label></div>
+  <label class="field" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="cad_hide"> Hide the simulated terminal (yard, cranes, ships, buildings)</label>
+  <div class="ctl"><label for="cad_scale">Scale</label><output id="cado_scale"></output><input type="range" id="cad_scale" min="-1.5" max="1.5" step="0.001"></div>
+  <div class="ctl"><label for="cad_x">Move along quay</label><output id="cado_x"></output><input type="range" id="cad_x" min="-1500" max="1500" step="1"></div>
+  <div class="ctl"><label for="cad_z">Move inland</label><output id="cado_z"></output><input type="range" id="cad_z" min="-600" max="900" step="1"></div>
+  <div class="ctl"><label for="cad_rot">Rotate</label><output id="cado_rot"></output><input type="range" id="cad_rot" min="-180" max="180" step="0.25"></div>
+</div>

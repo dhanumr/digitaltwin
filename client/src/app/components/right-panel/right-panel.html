@@ -1,0 +1,12 @@
+<div class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-tab="sched">Berths</button>
+  <button role="tab" aria-selected="false" data-tab="alerts">Alerts<span class="count" id="alertCount" hidden>0</span></button>
+  <button role="tab" aria-selected="false" data-tab="whatif">What-if</button>
+  <button role="tab" aria-selected="false" data-tab="devices">Devices</button>
+  <button role="tab" aria-selected="false" data-tab="insp">Inspect</button>
+</div>
+<div class="pane" id="p_devices" hidden app-devices-pane></div>
+<div class="pane" id="p_sched" app-berths-pane></div>
+<div class="pane" id="p_alerts" hidden app-alerts-pane></div>
+<div class="pane" id="p_whatif" hidden app-whatif-pane></div>
+<div class="pane insp" id="p_insp" hidden app-inspect-pane></div>

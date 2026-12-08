@@ -1,0 +1,30 @@
+<div class="brand">
+  <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="6" fill="none" stroke="#f0a93c" stroke-width="1.5"/><path d="M9 27V9h3v18M22 27V9h3v18M7 11h22M18 11v7M15.5 18h5v3h-5z" stroke="#f0a93c" stroke-width="1.6" fill="none"/></svg>
+  <div><b>VAI-TWIN<span class="sim-tag">SIMULATED</span></b><span id="siteSub">Penang Port Terminal · operations digital twin</span></div>
+</div>
+<div class="locbar">
+  <label for="locSel" class="muted">Location</label>
+  <select id="locSel" aria-label="Terminal location"></select>
+  <button class="btn" id="locAdd" title="Add a new terminal location">+ Add location</button>
+  <button class="btn" id="locEdit" title="Edit or remove this location">Edit</button>
+</div>
+<div class="locbar" id="userBar" hidden>
+  <span class="muted" id="userName"></span>
+  <button class="btn" id="usersBtn">Users</button>
+  <button class="btn" id="logoutBtn">Log out</button>
+</div>
+<div class="clock" id="clock" aria-live="off">—</div>
+<div class="seg" role="group" aria-label="Simulation speed" id="speed">
+  <button data-s="0" aria-pressed="false" title="Pause">❚❚</button>
+  <button data-s="1" aria-pressed="false">1×</button>
+  <button data-s="10" aria-pressed="true">10×</button>
+  <button data-s="60" aria-pressed="false">60×</button>
+  <button data-s="300" aria-pressed="false">300×</button>
+</div>
+<div class="seg" role="group" aria-label="Data source" id="modeSeg" title="What drives the twin: the simulation, the cameras, or both">
+  <button data-m="sim" aria-pressed="false">Simulated</button>
+  <button data-m="live" aria-pressed="false">Live</button>
+  <button data-m="blend" aria-pressed="true">Blended</button>
+</div>
+<button class="btn" id="ovBtn" title="All cameras and antennas, every location">Device overview</button>
+<button class="alert-btn" id="alertBtn"><span class="dot"></span><span id="alertTxt">No active alerts</span></button>

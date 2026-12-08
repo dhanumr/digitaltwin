@@ -1,0 +1,11 @@
+{
+  "name": "vai-twin",
+  "private": true,
+  "description": "VAI-TWIN port operations digital twin: Angular app (client/) and local server (server/)",
+  "scripts": {
+    "setup": "npm --prefix client install",
+    "build": "npm --prefix client run build",
+    "start": "node server/proxy.js",
+    "dev": "npm --prefix client start"
+  }
+}

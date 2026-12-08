@@ -1,0 +1,15 @@
+<form method="dialog">
+  <div class="ovhead"><h3>Device overview</h3><span class="muted" id="ovCount"></span><button type="button" class="btn" id="ovCsv">Export CSV</button><button type="button" class="btn" id="ovClose">Close</button></div>
+  <div class="ovtiles" id="ovTiles"></div>
+  <h2>By location</h2>
+  <table class="list ovlocs" id="ovLocs"></table>
+  <h2>All devices</h2>
+  <div class="ovfilters">
+    <input id="ovQ" type="search" placeholder="Search name, IP, model, location…">
+    <select id="ovSt"><option value="">All statuses</option><option value="offline">Offline</option><option value="degraded">Degraded</option><option value="online">Online</option><option value="unknown">Checking</option><option value="sim">Simulated</option></select>
+    <select id="ovType"><option value="">Cameras and antennas</option><option value="cam">Cameras</option><option value="ant">Antennas</option></select>
+    <select id="ovLoc"></select>
+  </div>
+  <div class="ovscroll"><table class="list ovtable" id="ovTable"></table></div>
+  <p class="note">Click a row to fly to the device on the 3D map. Status updates live from the VAI-TWIN server; Dahua and Mimosa devices are checked at every location, other feeds while their location is open.</p>
+</form>

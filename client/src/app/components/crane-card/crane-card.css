@@ -1,0 +1,8 @@
+.cranes{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.chip{font-family:var(--mono);font-size:10px;padding:5px 0;text-align:center;border-radius:4px;border:1px solid var(--line);background:var(--panel-2)}
+.chip[data-s="work"]{border-color:var(--ok);color:var(--ok)}
+.chip[data-s="travel"]{border-color:var(--sea);color:var(--sea)}
+.chip[data-s="fault"]{background:var(--crit);border-color:var(--crit);color:#200}
+.chip[data-s="idle"]{color:var(--muted)}
+.chip.starve{border-style:dashed;border-color:var(--warn);color:var(--warn)}
+.fleet{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:8px;font-variant-numeric:tabular-nums}

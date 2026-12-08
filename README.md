@@ -28,13 +28,56 @@ Locations, cameras, antennas and calibration are saved in the browser (localStor
 
 ## Running it
 
-The simplest way, with live Dahua and Mimosa support, is the bundled proxy (Node.js 18+, no packages to install):
+You need Node.js 20 or newer. Once, install and build the Angular app:
 
 ```
-node server/proxy.js
+npm run setup
+npm run build
 ```
 
-Then open http://localhost:8080. Without device integration you can also just open `index.html` or serve the folder with any static server. An internet connection is needed to load three.js and the fonts from their CDNs.
+Then start the local server (live Dahua and Mimosa support, sign-in, device health):
+
+```
+npm start
+```
+
+and open http://localhost:8080. After changing the app, run `npm run build` again and reload the page. For live reload while developing, keep `npm start` running and run `npm run dev` in a second terminal, then open http://localhost:4200 (API calls are forwarded to the server on port 8080). An internet connection is needed for the fonts and, when used, the PDF and HLS readers loaded from their CDNs.
+
+## Project structure
+
+The app is an Angular project in `client/`; the local server is plain Node.js in `server/`.
+
+```
+client/src/
+  index.html, styles.css, main.ts       page shell, shared design tokens, bootstrap
+  app/app.ts                            shows the sign-in page at /login, otherwise the twin
+  app/login/                            sign-in and first-run admin setup (login.ts/.html/.css)
+  app/twin-page/                        the twin page: layout grid and shared styles; starts the engine
+  app/components/<name>/                one component per panel and dialog, each with .ts, .html and .css:
+    top-bar, left-panel, kpi-card, device-health-card, camera-activity-card, crane-card, views-card,
+    layers-card, cad-card, site-image-card, stage, right-panel, berths-pane, alerts-pane, whatif-pane,
+    devices-pane, inspect-pane, location-dialog, device-overview-dialog, cad-layers-dialog,
+    users-dialog, device-dialog
+  app/engine/                           the 3D engine and simulation, one module per feature:
+    boot.ts                             starts every module in order once the components are on screen
+    core/        helpers, locations, terminal layout, time formatting, main loop, shared state
+    sim/         simulation state, truck routing, yard and crane operations, step, metrics and alerts,
+                 warm-up, forecast
+    scene/       renderer and camera, terrain, quay and causeways, buildings, Penang landside and site
+                 features, light masts, containers, cranes, vessels, trucks, labels, camera views,
+                 layers, per-frame sync, site labels
+    panels/      tabs and controls, KPIs, berth schedule, alerts, what-if
+    cameras/     live feeds, look-through calibration, real view capture, camera events
+    antennas/    antennas and their status, example antennas
+    devices/     device manager, device health, device overview
+    cad/         DXF and PDF drawing import
+    cctv/, site-image/, storage/, selection/, locations/, auth/
+server/
+  proxy.js                              start command (loads proxy.mjs)
+  proxy.mjs                             routes each request to its module
+  lib/  config, http-utils, auth, dahua, mimosa, snmp, go2rtc, devices, health, camera-events,
+        cad-convert, static-files
+```
 
 ## AutoCAD drawings
 

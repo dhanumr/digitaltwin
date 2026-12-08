@@ -1,0 +1,47 @@
+<form method="dialog" id="devForm">
+  <h3 id="devTitle">Add camera</h3>
+  <div class="grid">
+    <label>Name<input id="d_name" required maxlength="40" placeholder="e.g. Gate 1 entry"></label>
+    <label>Location<select id="d_loc"></select></label>
+  </div>
+  <div id="d_camFields">
+    <div class="grid">
+      <label>Lens<select id="d_lens"><option value="BUL">Bullet / fixed</option><option value="PAN">Panoramic 180°</option><option value="FSH">Fisheye 360°</option></select></label>
+      <label>Brand / source<select id="d_csrc"><option value="dahua">Dahua (through local proxy)</option><option value="mjpeg">MJPEG stream URL</option><option value="snapshot">Snapshot URL</option><option value="hls">HLS stream (.m3u8)</option><option value="video">Video URL</option><option value="none">None yet (plan only)</option></select></label>
+    </div>
+    <div class="grid" id="d_dahua">
+      <label>Camera IP / host<input id="d_host" placeholder="192.168.1.108" spellcheck="false"></label>
+      <label>HTTP port<input id="d_http" type="number" min="1" max="65535" placeholder="80"></label>
+      <label>Username<input id="d_user" autocomplete="off" placeholder="admin"></label>
+      <label>Password<input id="d_pass" type="password" autocomplete="new-password"></label>
+      <label>Channel<input id="d_chan" type="number" min="1" max="64" value="1"></label>
+      <label>Snapshot every (s)<input id="d_every" type="number" min="1" max="300" value="3"></label>
+      <label style="flex-direction:row;align-items:center;gap:8px;grid-column:1/-1"><input type="checkbox" id="d_live"> Live video through go2rtc (RTSP sub-stream)</label>
+    </div>
+    <label id="d_urlRow">Stream or image URL<input id="d_url" placeholder="https://…" spellcheck="false"></label>
+  </div>
+  <div id="d_antFields">
+    <div class="grid">
+      <label>Antenna type<select id="d_akind"><option value="link">Point-to-point radio link</option><option value="ap">Wi-Fi access point</option><option value="lte">Private LTE / 5G cell</option></select></label>
+      <label>Brand / source<select id="d_asrc"><option value="mimosa">Mimosa (SNMP through local proxy)</option><option value="url">Custom status URL (JSON)</option><option value="sim">Simulated</option></select></label>
+    </div>
+    <div class="grid" id="d_mimosa">
+      <label>Radio IP / host<input id="d_mhost" placeholder="192.168.1.20" spellcheck="false"></label>
+      <label>SNMP community<input id="d_comm" type="password" autocomplete="new-password" placeholder="public"></label>
+      <label>Interface index<input id="d_ifx" type="number" min="1" max="9999" value="1"></label>
+      <label>SNMP port<input id="d_sport" type="number" min="1" max="65535" placeholder="161"></label>
+      <label>Poll every (s)<input id="d_apoll" type="number" min="3" max="600" value="15"></label>
+      <label>Signal OID (optional)<input id="d_sig" placeholder="from the Mimosa MIB" spellcheck="false"></label>
+      <label>SNR OID (optional)<input id="d_snr" placeholder="from the Mimosa MIB" spellcheck="false"></label>
+    </div>
+    <label id="d_aurlRow">Status URL<input id="d_aurl" placeholder="https://…/status.json" spellcheck="false"></label>
+  </div>
+  <p class="note" id="d_note"></p>
+  <p class="status" id="d_test"></p>
+  <p class="status err" id="d_err"></p>
+  <div class="actions">
+    <button type="button" class="btn spacer" id="devTest">Test connection</button>
+    <button type="button" class="btn" id="devCancel">Cancel</button>
+    <button type="submit" class="btn primary" id="devSave">Save and place on map</button>
+  </div>
+</form>

@@ -1,0 +1,19 @@
+<form method="dialog" id="locForm">
+  <h3 id="locDlgTitle">Add location</h3>
+  <p class="note">Each location runs its own simulated twin. The layout below sets how the 3D terminal is built. Locations are saved in this browser.</p>
+  <label>Terminal name<input id="f_name" required maxlength="60" placeholder="e.g. North Butterworth Container Terminal"></label>
+  <div class="grid">
+    <label>Berths (1–6)<input id="f_berths" type="number" min="1" max="6" required></label>
+    <label>Quay cranes (2–24)<input id="f_cranes" type="number" min="2" max="24" required></label>
+    <label>Yard block columns (3–12)<input id="f_yardCols" type="number" min="3" max="12" required></label>
+    <label>Yard block rows (1–4)<input id="f_yardRows" type="number" min="1" max="4" required></label>
+    <label>Gate lanes (2–10)<input id="f_gateLanes" type="number" min="2" max="10" required></label>
+    <label>Terminal trucks (10–60)<input id="f_trucks" type="number" min="10" max="60" required></label>
+    <label style="flex-direction:row;align-items:center;gap:8px;grid-column:1/-1"><input type="checkbox" id="f_offshore"> Offshore wharf linked to the yard by causeways</label>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn danger spacer" id="locDelete">Remove location</button>
+    <button type="button" class="btn" id="locCancel">Cancel</button>
+    <button type="submit" class="btn primary" id="locSave">Save and open</button>
+  </div>
+</form>
